@@ -1,0 +1,204 @@
+{
+  "protocol": "handoff-v2",
+  "python": "3.12.14",
+  "versions": {},
+  "reader_input": null,
+  "answerable": 11,
+  "unanswerable": 4,
+  "scores": {
+    "legacy": {
+      "correct_top1": 6,
+      "hit_in_returned": 8,
+      "empty_on_unanswerable": 3,
+      "stale_returned": 5
+    },
+    "all_versions_bm25": {
+      "correct_top1": 5,
+      "hit_in_returned": 6,
+      "empty_on_unanswerable": 3,
+      "stale_returned": 3
+    },
+    "current_bm25": {
+      "correct_top1": 6,
+      "hit_in_returned": 6,
+      "empty_on_unanswerable": 3,
+      "stale_returned": 0
+    }
+  },
+  "rows": [
+    {
+      "question": "订单服务单元测试命令",
+      "target": "test.command",
+      "legacy": [
+        "obsolete",
+        "test.command",
+        "storage.engine"
+      ],
+      "all_versions_bm25": [
+        "obsolete",
+        "test.command",
+        "storage.engine"
+      ],
+      "current_bm25": [
+        "test.command",
+        "storage.engine"
+      ]
+    },
+    {
+      "question": "how can we execute unit tests",
+      "target": "test.command",
+      "legacy": [],
+      "all_versions_bm25": [
+        "price.unit"
+      ],
+      "current_bm25": [
+        "price.unit"
+      ]
+    },
+    {
+      "question": "如何验证程序质量",
+      "target": "test.command",
+      "legacy": [],
+      "all_versions_bm25": [],
+      "current_bm25": []
+    },
+    {
+      "question": "订单数据库迁移",
+      "target": "storage.engine",
+      "legacy": [
+        "storage.engine",
+        "obsolete",
+        "test.command"
+      ],
+      "all_versions_bm25": [
+        "storage.engine",
+        "obsolete",
+        "test.command"
+      ],
+      "current_bm25": [
+        "storage.engine",
+        "test.command"
+      ]
+    },
+    {
+      "question": "表结构变更用哪个工具",
+      "target": "storage.engine",
+      "legacy": [
+        "price.unit",
+        "lint.command",
+        "storage.engine"
+      ],
+      "all_versions_bm25": [],
+      "current_bm25": []
+    },
+    {
+      "question": "发布找谁审批",
+      "target": "release.owner",
+      "legacy": [
+        "release.owner"
+      ],
+      "all_versions_bm25": [
+        "release.owner"
+      ],
+      "current_bm25": [
+        "release.owner"
+      ]
+    },
+    {
+      "question": "谁能批准版本回退",
+      "target": "release.owner",
+      "legacy": [
+        "release.owner",
+        "price.unit"
+      ],
+      "all_versions_bm25": [],
+      "current_bm25": []
+    },
+    {
+      "question": "结算金额单位",
+      "target": "price.unit",
+      "legacy": [
+        "price.unit",
+        "obsolete",
+        "storage.engine"
+      ],
+      "all_versions_bm25": [
+        "price.unit"
+      ],
+      "current_bm25": [
+        "price.unit"
+      ]
+    },
+    {
+      "question": "How to store prices?",
+      "target": "price.unit",
+      "legacy": [],
+      "all_versions_bm25": [],
+      "current_bm25": []
+    },
+    {
+      "question": "提交代码前怎么做风格检查",
+      "target": "lint.command",
+      "legacy": [
+        "lint.command"
+      ],
+      "all_versions_bm25": [
+        "lint.command"
+      ],
+      "current_bm25": [
+        "lint.command"
+      ]
+    },
+    {
+      "question": "消息失败重试几次",
+      "target": "queue.retry",
+      "legacy": [
+        "queue.retry",
+        "obsolete",
+        "test.command"
+      ],
+      "all_versions_bm25": [
+        "queue.retry"
+      ],
+      "current_bm25": [
+        "queue.retry"
+      ]
+    },
+    {
+      "question": "今天天气怎么样",
+      "target": null,
+      "legacy": [],
+      "all_versions_bm25": [],
+      "current_bm25": []
+    },
+    {
+      "question": "生产服务器 IP 地址",
+      "target": null,
+      "legacy": [
+        "obsolete",
+        "test.command"
+      ],
+      "all_versions_bm25": [
+        "obsolete",
+        "test.command"
+      ],
+      "current_bm25": [
+        "test.command"
+      ]
+    },
+    {
+      "question": "北京办公室在哪里",
+      "target": null,
+      "legacy": [],
+      "all_versions_bm25": [],
+      "current_bm25": []
+    },
+    {
+      "question": "deploy server",
+      "target": null,
+      "legacy": [],
+      "all_versions_bm25": [],
+      "current_bm25": []
+    }
+  ]
+}

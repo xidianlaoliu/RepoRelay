@@ -1,7 +1,7 @@
 [project]
-name = "paicli-python"
+name = "reporelay-cli"
 version = "0.1.0"
-description = "Python terminal AI agent CLI with ReAct tools, MCP, Runtime API, memory, snapshots, web search, and image input"
+description = "RepoRelay: versioned developer handoff memory, built on PaiCLI-Python"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -17,7 +17,8 @@ dependencies = [
 ]
 
 [project.scripts]
-paicli = "paicli.entrypoints.cli:app"
+reporelay = "paicli.relay.cli:main"
+reporelay-upstream = "paicli.entrypoints.cli:app"
 
 [project.optional-dependencies]
 dev = [

@@ -10,3 +10,16 @@ dist/
 build/
 .paicli/
 /.playwright-cli
+.env.*
+*.db
+*.sqlite*
+.reporelay/
+*.onnx
+*.safetensors
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.jsonl
+*.db-*

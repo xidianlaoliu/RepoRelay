@@ -8,19 +8,17 @@ definitions so that builtins.py remains a thin wiring layer.
 from __future__ import annotations
 
 import glob as glob_module
-import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from paicli.lsp import diagnose_file
 from paicli.policy import PathGuard
 
-
 # ---------------------------------------------------------------------------
 # Result type
 # ---------------------------------------------------------------------------
+
 
 @dataclass(slots=True)
 class FileOpResult:
@@ -67,6 +65,7 @@ def _line_numbered(content: str, offset: int = 1) -> str:
 # Read
 # ---------------------------------------------------------------------------
 
+
 def read_file(
     cwd: str,
     path: str,
@@ -91,9 +90,7 @@ def read_file(
     offset = max(offset, 1)
     lines = raw.splitlines()
     selected = lines[offset - 1 : offset - 1 + limit]
-    numbered = "\n".join(
-        f"{idx + offset}: {line}" for idx, line in enumerate(selected)
-    )
+    numbered = "\n".join(f"{idx + offset}: {line}" for idx, line in enumerate(selected))
     rel = _relative_to(resolved, cwd)
     return FileOpResult(numbered, display_summary=f"Read {rel}")
 
@@ -119,6 +116,7 @@ def read_file_raw(
 # ---------------------------------------------------------------------------
 # Write
 # ---------------------------------------------------------------------------
+
 
 def write_file(
     cwd: str,
@@ -159,6 +157,7 @@ def write_file(
 # ---------------------------------------------------------------------------
 # Edit (surgical line-based replacement — inspired by Claude Code)
 # ---------------------------------------------------------------------------
+
 
 def edit_file(
     cwd: str,
@@ -243,6 +242,7 @@ def _build_diff_summary(old_text: str, new_text: str) -> str:
 # Directory listing
 # ---------------------------------------------------------------------------
 
+
 def list_directory(
     cwd: str,
     path: str,
@@ -272,6 +272,7 @@ def list_directory(
 # Glob
 # ---------------------------------------------------------------------------
 
+
 def glob_files(
     cwd: str,
     pattern: str,
@@ -299,6 +300,7 @@ def glob_files(
 # ---------------------------------------------------------------------------
 # Directory tree (recursive, depth-limited)
 # ---------------------------------------------------------------------------
+
 
 def directory_tree(
     cwd: str,
@@ -353,6 +355,7 @@ def _walk_tree(
 # Grep / search
 # ---------------------------------------------------------------------------
 
+
 def grep(
     cwd: str,
     pattern: str,
@@ -388,9 +391,7 @@ def grep(
         for line_number, line in enumerate(lines, start=1):
             found = bool(compiled.search(line)) if compiled else pattern in line
             if found:
-                matches.append(
-                    f"{file_path.relative_to(root)}:{line_number}: {line.strip()}"
-                )
+                matches.append(f"{file_path.relative_to(root)}:{line_number}: {line.strip()}")
                 if len(matches) >= limit:
                     return FileOpResult("\n".join(matches))
 
@@ -400,6 +401,7 @@ def grep(
 # ---------------------------------------------------------------------------
 # File info / metadata
 # ---------------------------------------------------------------------------
+
 
 def get_file_info(
     cwd: str,
@@ -435,6 +437,7 @@ def get_file_info(
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
+
 
 def _relative_to(path: Path, cwd: str) -> Path:
     """Return *path* relative to *cwd* when possible, otherwise absolute."""

@@ -1,0 +1,442 @@
+{
+  "protocol": "handoff-v2",
+  "python": "3.12.14",
+  "versions": {
+    "tokenizers": "0.23.3",
+    "onnxruntime": "1.32.0",
+    "numpy": "2.5.5",
+    "mlx-lm": "0.32.2",
+    "mlx": "0.33.0"
+  },
+  "reader_input": "current_hybrid",
+  "answerable": 11,
+  "unanswerable": 4,
+  "scores": {
+    "legacy": {
+      "correct_top1": 6,
+      "hit_in_returned": 8,
+      "empty_on_unanswerable": 3,
+      "stale_returned": 5
+    },
+    "all_versions_bm25": {
+      "correct_top1": 5,
+      "hit_in_returned": 6,
+      "empty_on_unanswerable": 3,
+      "stale_returned": 3
+    },
+    "current_bm25": {
+      "correct_top1": 6,
+      "hit_in_returned": 6,
+      "empty_on_unanswerable": 3,
+      "stale_returned": 0
+    },
+    "current_bge": {
+      "correct_top1": 9,
+      "hit_in_returned": 11,
+      "empty_on_unanswerable": 2,
+      "stale_returned": 0
+    },
+    "current_hybrid": {
+      "correct_top1": 8,
+      "hit_in_returned": 11,
+      "empty_on_unanswerable": 2,
+      "stale_returned": 0
+    },
+    "hybrid_values_only": {
+      "correct_top1": 8,
+      "hit_in_returned": 9,
+      "empty_on_unanswerable": 2,
+      "stale_returned": 0
+    },
+    "reader": {
+      "correct_top1": 6,
+      "hit_in_returned": 6,
+      "empty_on_unanswerable": 4,
+      "stale_returned": 0,
+      "answerable_statuses": {
+        "selected": 6,
+        "invalid_format": 3,
+        "abstained": 2
+      },
+      "unanswerable_statuses": {
+        "no_candidates": 2,
+        "invalid_format": 2
+      }
+    }
+  },
+  "rows": [
+    {
+      "question": "订单服务单元测试命令",
+      "target": "test.command",
+      "legacy": [
+        "obsolete",
+        "test.command",
+        "storage.engine"
+      ],
+      "all_versions_bm25": [
+        "obsolete",
+        "test.command",
+        "storage.engine"
+      ],
+      "current_bm25": [
+        "test.command",
+        "storage.engine"
+      ],
+      "current_bge": [
+        "test.command"
+      ],
+      "current_hybrid": [
+        "test.command",
+        "storage.engine"
+      ],
+      "hybrid_values_only": [
+        "test.command",
+        "storage.engine"
+      ],
+      "reader": [
+        "test.command"
+      ],
+      "reader_status": "selected",
+      "prompt_sha256": "b06daab928ccf67fb18dd43d8f6a77734d347ac3d66cc75d7c3aa3d5784650d3"
+    },
+    {
+      "question": "how can we execute unit tests",
+      "target": "test.command",
+      "legacy": [],
+      "all_versions_bm25": [
+        "price.unit"
+      ],
+      "current_bm25": [
+        "price.unit"
+      ],
+      "current_bge": [
+        "test.command"
+      ],
+      "current_hybrid": [
+        "price.unit",
+        "test.command"
+      ],
+      "hybrid_values_only": [
+        "test.command"
+      ],
+      "reader": [],
+      "reader_status": "invalid_format",
+      "prompt_sha256": "ce58be9d72026144816d64e8c4c2ebdf90b7a09c1d523e944ee63caea01f3630"
+    },
+    {
+      "question": "如何验证程序质量",
+      "target": "test.command",
+      "legacy": [],
+      "all_versions_bm25": [],
+      "current_bm25": [],
+      "current_bge": [
+        "lint.command",
+        "test.command"
+      ],
+      "current_hybrid": [
+        "lint.command",
+        "test.command"
+      ],
+      "hybrid_values_only": [
+        "lint.command",
+        "test.command"
+      ],
+      "reader": [],
+      "reader_status": "abstained",
+      "prompt_sha256": "e2924801a9bcfcb3ba066e3b3e4565a848e34ff5200eaabe46cbf49c37e87ede"
+    },
+    {
+      "question": "订单数据库迁移",
+      "target": "storage.engine",
+      "legacy": [
+        "storage.engine",
+        "obsolete",
+        "test.command"
+      ],
+      "all_versions_bm25": [
+        "storage.engine",
+        "obsolete",
+        "test.command"
+      ],
+      "current_bm25": [
+        "storage.engine",
+        "test.command"
+      ],
+      "current_bge": [
+        "storage.engine"
+      ],
+      "current_hybrid": [
+        "storage.engine",
+        "test.command"
+      ],
+      "hybrid_values_only": [
+        "storage.engine",
+        "test.command"
+      ],
+      "reader": [
+        "storage.engine"
+      ],
+      "reader_status": "selected",
+      "prompt_sha256": "da9060133ba5fa41c1f0a770ac78d971cf7bf1d16832b7823bdff0cafb7d946e"
+    },
+    {
+      "question": "表结构变更用哪个工具",
+      "target": "storage.engine",
+      "legacy": [
+        "price.unit",
+        "lint.command",
+        "storage.engine"
+      ],
+      "all_versions_bm25": [],
+      "current_bm25": [],
+      "current_bge": [
+        "lint.command",
+        "storage.engine"
+      ],
+      "current_hybrid": [
+        "lint.command",
+        "storage.engine"
+      ],
+      "hybrid_values_only": [
+        "lint.command"
+      ],
+      "reader": [],
+      "reader_status": "invalid_format",
+      "prompt_sha256": "6cba026b24ca308ce8eb5078c98d5f3183ba62c0198f1bd18283c854d2cf9a4b"
+    },
+    {
+      "question": "发布找谁审批",
+      "target": "release.owner",
+      "legacy": [
+        "release.owner"
+      ],
+      "all_versions_bm25": [
+        "release.owner"
+      ],
+      "current_bm25": [
+        "release.owner"
+      ],
+      "current_bge": [
+        "release.owner"
+      ],
+      "current_hybrid": [
+        "release.owner"
+      ],
+      "hybrid_values_only": [
+        "release.owner"
+      ],
+      "reader": [
+        "release.owner"
+      ],
+      "reader_status": "selected",
+      "prompt_sha256": "4108915339d0a8d497c5878f658fb9550470624c30927783e92b12d4610d82b3"
+    },
+    {
+      "question": "谁能批准版本回退",
+      "target": "release.owner",
+      "legacy": [
+        "release.owner",
+        "price.unit"
+      ],
+      "all_versions_bm25": [],
+      "current_bm25": [],
+      "current_bge": [
+        "release.owner"
+      ],
+      "current_hybrid": [
+        "release.owner"
+      ],
+      "hybrid_values_only": [
+        "release.owner"
+      ],
+      "reader": [],
+      "reader_status": "abstained",
+      "prompt_sha256": "d7508517e44e2597ef59bbca8ac97d5a4a2b3d9cdb4abd2a945efa28eb920313"
+    },
+    {
+      "question": "结算金额单位",
+      "target": "price.unit",
+      "legacy": [
+        "price.unit",
+        "obsolete",
+        "storage.engine"
+      ],
+      "all_versions_bm25": [
+        "price.unit"
+      ],
+      "current_bm25": [
+        "price.unit"
+      ],
+      "current_bge": [
+        "price.unit"
+      ],
+      "current_hybrid": [
+        "price.unit"
+      ],
+      "hybrid_values_only": [
+        "price.unit"
+      ],
+      "reader": [
+        "price.unit"
+      ],
+      "reader_status": "selected",
+      "prompt_sha256": "44bdbbd21bd497fd9e9e9195068949870efd314f5f468790951f4abb19d32e75"
+    },
+    {
+      "question": "How to store prices?",
+      "target": "price.unit",
+      "legacy": [],
+      "all_versions_bm25": [],
+      "current_bm25": [],
+      "current_bge": [
+        "price.unit",
+        "test.command"
+      ],
+      "current_hybrid": [
+        "price.unit",
+        "test.command"
+      ],
+      "hybrid_values_only": [
+        "test.command"
+      ],
+      "reader": [],
+      "reader_status": "invalid_format",
+      "prompt_sha256": "c064cb621eff8dadbd0226d4f88b3633f77c4e0859dc14a382ac2a760da7ef02"
+    },
+    {
+      "question": "提交代码前怎么做风格检查",
+      "target": "lint.command",
+      "legacy": [
+        "lint.command"
+      ],
+      "all_versions_bm25": [
+        "lint.command"
+      ],
+      "current_bm25": [
+        "lint.command"
+      ],
+      "current_bge": [
+        "lint.command"
+      ],
+      "current_hybrid": [
+        "lint.command"
+      ],
+      "hybrid_values_only": [
+        "lint.command"
+      ],
+      "reader": [
+        "lint.command"
+      ],
+      "reader_status": "selected",
+      "prompt_sha256": "260522bb6d6c255a28212a4c6d1191a2286a8f9d275199a63db8c940b7b4d797"
+    },
+    {
+      "question": "消息失败重试几次",
+      "target": "queue.retry",
+      "legacy": [
+        "queue.retry",
+        "obsolete",
+        "test.command"
+      ],
+      "all_versions_bm25": [
+        "queue.retry"
+      ],
+      "current_bm25": [
+        "queue.retry"
+      ],
+      "current_bge": [
+        "queue.retry"
+      ],
+      "current_hybrid": [
+        "queue.retry"
+      ],
+      "hybrid_values_only": [
+        "queue.retry"
+      ],
+      "reader": [
+        "queue.retry"
+      ],
+      "reader_status": "selected",
+      "prompt_sha256": "eb68fbba18c683ca14a8c4e37099fb41ffe71af0cfe2c644c895addd2c8ca2e5"
+    },
+    {
+      "question": "今天天气怎么样",
+      "target": null,
+      "legacy": [],
+      "all_versions_bm25": [],
+      "current_bm25": [],
+      "current_bge": [],
+      "current_hybrid": [],
+      "hybrid_values_only": [],
+      "reader": [],
+      "reader_status": "no_candidates",
+      "prompt_sha256": null
+    },
+    {
+      "question": "生产服务器 IP 地址",
+      "target": null,
+      "legacy": [
+        "obsolete",
+        "test.command"
+      ],
+      "all_versions_bm25": [
+        "obsolete",
+        "test.command"
+      ],
+      "current_bm25": [
+        "test.command"
+      ],
+      "current_bge": [
+        "storage.engine"
+      ],
+      "current_hybrid": [
+        "storage.engine",
+        "test.command"
+      ],
+      "hybrid_values_only": [
+        "test.command",
+        "storage.engine"
+      ],
+      "reader": [],
+      "reader_status": "invalid_format",
+      "prompt_sha256": "4ac40279f2ec09fcff9bc030239fe67309042dc2b54b1e7287a16da9583c00c2"
+    },
+    {
+      "question": "北京办公室在哪里",
+      "target": null,
+      "legacy": [],
+      "all_versions_bm25": [],
+      "current_bm25": [],
+      "current_bge": [],
+      "current_hybrid": [],
+      "hybrid_values_only": [],
+      "reader": [],
+      "reader_status": "no_candidates",
+      "prompt_sha256": null
+    },
+    {
+      "question": "deploy server",
+      "target": null,
+      "legacy": [],
+      "all_versions_bm25": [],
+      "current_bm25": [],
+      "current_bge": [
+        "storage.engine",
+        "test.command",
+        "lint.command"
+      ],
+      "current_hybrid": [
+        "storage.engine",
+        "test.command",
+        "lint.command"
+      ],
+      "hybrid_values_only": [
+        "storage.engine",
+        "test.command"
+      ],
+      "reader": [],
+      "reader_status": "invalid_format",
+      "prompt_sha256": "2007412d1abc8549aaf9d1362d62dca69ab35b60b7f356141d5531c6ec81dd60"
+    }
+  ]
+}

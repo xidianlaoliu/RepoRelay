@@ -1,0 +1,5 @@
+# Optional: Python 3.12, Apple Silicon for MLX. Offline inference after provisioning weights.
+numpy==2.5.5
+onnxruntime==1.32.0
+tokenizers==0.23.3
+mlx-lm==0.32.2; sys_platform == 'darwin' and platform_machine == 'arm64'

@@ -66,7 +66,7 @@ class PromptAssembler:
             )
         return "\n".join(parts)
 
-    def build_dynamic(self, user_message: str) -> str:
+    def build_dynamic(self, user_message: str, *, handoff: str | None = None) -> str:
         parts = [
             '<runtime-context trust="generated">',
             f"Current time: {datetime.now().astimezone().isoformat(timespec='seconds')}",
@@ -75,7 +75,8 @@ class PromptAssembler:
             f"Available tools: {', '.join(self.tool_names)}",
             "</runtime-context>",
         ]
-        memories = self._recalled_memories(user_message)
+        # Explicit handoff replaces legacy recall, even when empty. Never merge two authority sets.
+        memories = self._recalled_memories(user_message) if handoff is None else handoff
         if memories:
             parts.extend(
                 [

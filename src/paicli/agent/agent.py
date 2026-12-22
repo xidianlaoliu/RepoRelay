@@ -14,19 +14,16 @@ progress incrementally.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 
 from paicli.agent.orchestrator import AgentOrchestrator
 from paicli.agent.plan_execute import PlanExecuteAgent
-from paicli.agent.query import query as _query
 from paicli.config import PaiCliConfig
 from paicli.context import ContextBudget, ContextWindowManager
 from paicli.image import parse_image_references
 from paicli.llm.base import LlmClient
-from paicli.llm.pricing import CostBreakdown, ModelPriceProfile
 from paicli.prompt import PromptAssembler
 from paicli.skill import SkillContextBuffer, SkillRegistry
 from paicli.snapshot import SnapshotService
@@ -82,13 +79,16 @@ class Agent:
         self.max_plan_depth = max_plan_depth
 
         # Build the base system prompt from personality profile and config.
-        self.system_prompt = system_prompt or PromptAssembler(
-            config=config,
-            cwd=cwd,
-            tool_names=tool_registry.list_names(),
-            model=llm_client.model_name,
-            provider=llm_client.provider_name,
-        ).build_static()
+        self.system_prompt = (
+            system_prompt
+            or PromptAssembler(
+                config=config,
+                cwd=cwd,
+                tool_names=tool_registry.list_names(),
+                model=llm_client.model_name,
+                provider=llm_client.provider_name,
+            ).build_static()
+        )
 
         # Conversation state.
         self.history: list[Message] = []

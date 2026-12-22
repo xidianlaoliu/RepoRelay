@@ -28,13 +28,19 @@ async def query(
     approval_callback=None,
     skill_context_buffer=None,
     max_turns: int = 20,
+    handoff: str | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     original_user_message = user_message
     user_message = _prepend_skill_candidates(user_message, cwd, config)
     user_message = _prepend_skill_context(user_message, skill_context_buffer)
     messages = [
         *(history or []),
-        Message(role="user", content=parse_image_references(user_message, cwd)),
+        Message(
+            role="user",
+            content=user_message
+            if handoff is not None
+            else parse_image_references(user_message, cwd),
+        ),
     ]
     tool_definitions = tool_registry.definitions()
     executor = ToolExecutor(tool_registry)
@@ -50,7 +56,7 @@ async def query(
         tool_names=tool_registry.list_names(),
         model=llm_client.model_name,
         provider=llm_client.provider_name,
-    ).build_dynamic(original_user_message)
+    ).build_dynamic(original_user_message, handoff=handoff)
     effective_system_prompt = f"{system_prompt}\n\n{dynamic_prompt}".strip()
     context_manager = ContextWindowManager(
         ContextBudget(
