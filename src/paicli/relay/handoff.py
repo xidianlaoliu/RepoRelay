@@ -1,0 +1,140 @@
+"""一次交接绑定多个已确认来源。只保存引用，读取时重新组装，不能返回半组。"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+
+from .scope import canonical
+from .store import Conflict, Ledger, _serialize
+
+MAX_SOURCES = 16
+_NAME = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
+
+
+def _normalize(ledger: Ledger, sources: dict[str, int]) -> dict[str, int]:
+    if not isinstance(sources, dict) or not 2 <= len(sources) <= MAX_SOURCES:
+        raise ValueError(f"交接需要 2 到 {MAX_SOURCES} 个不同来源")
+    refs = {}
+    for raw, rev in sources.items():
+        if not isinstance(raw, str) or not _NAME.fullmatch(raw):
+            raise ValueError("来源键无效")
+        key = canonical(raw, ledger.environment)
+        if key in refs:
+            raise ValueError("来源重复，别名和规范键指向同一约定")
+        if type(rev) is not int or rev < 1:
+            raise ValueError("每条来源都需要明确的正整数版本号")
+        refs[key] = rev
+    return refs
+
+
+def _binding(conn: sqlite3.Connection, ledger: Ledger, name: str) -> sqlite3.Row | None:
+    if ledger.environment is None:
+        raise ValueError("交接需要显式环境")
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
+        raise ValueError("交接名请用小写英文开头，最多 64 字符")
+    return conn.execute(
+        "SELECT revision, refs FROM handoffs WHERE scope=? AND name=?",
+        (ledger.scope, name),
+    ).fetchone()
+
+
+def _materialize(
+    conn: sqlite3.Connection, ledger: Ledger, refs: dict[str, int]
+) -> tuple[list[dict], dict[str, str]]:
+    """每个键都取当前头版本，不按历史版本回捞。与交接定义共用一个事务。"""
+    records = []
+    reasons = {}
+    for key, revision in refs.items():
+        row = conn.execute(
+            """SELECT * FROM decisions WHERE scope=? AND name=?
+               ORDER BY rev DESC LIMIT 1""",
+            (ledger.scope, key),
+        ).fetchone()
+        state = ledger._status(row) if row else "missing"
+        if state != "current":
+            reasons[key] = state
+        elif row["rev"] != revision:
+            reasons[key] = "version_changed"
+        else:
+            records.append(
+                {
+                    "key": key,
+                    "version": revision,
+                    "value": row["value"],
+                    "source": row["evidence"] or "manual",
+                    "environment": ledger.environment,
+                }
+            )
+    return ([] if reasons else records), reasons
+
+
+def _save(ledger: Ledger, name: str, refs: dict[str, int] | None, expected: int) -> int:
+    if type(expected) is not int or expected < 0:
+        raise ValueError("交接预期版本必须是非负整数")
+    with ledger.connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        current = _binding(conn, ledger, name)
+        revision = current["revision"] if current else 0
+        if expected != revision:
+            raise Conflict(f"交接版本已变化，当前为 v{revision}，请重新核对")
+        if refs is None:
+            if current is None or current["refs"] is None:
+                raise ValueError("无可撤销的交接")
+            encoded = None
+        else:
+            _, reasons = _materialize(conn, ledger, refs)
+            if reasons:
+                raise Conflict("无法确认来源：" + json.dumps(reasons, ensure_ascii=False))
+            encoded = json.dumps(refs, sort_keys=True)
+            if current and current["refs"] == encoded:
+                return revision
+        conn.execute(
+            """INSERT INTO handoffs(scope,name,revision,refs) VALUES (?,?,?,?)
+               ON CONFLICT(scope,name) DO UPDATE SET
+               revision=excluded.revision, refs=excluded.refs""",
+            (ledger.scope, name, revision + 1, encoded),
+        )
+        return revision + 1
+
+
+def compose(ledger: Ledger, name: str, sources: dict[str, int], *, expected: int) -> int:
+    """确认用户明确指定的来源版本。并发更新任一来源时拒绝旧确认。"""
+    return _save(ledger, name, _normalize(ledger, sources), expected)
+
+
+def retire(ledger: Ledger, name: str, *, expected: int) -> int:
+    """只移除组合关系。保留交接修订号，防止旧请求覆盖重建后的交接。"""
+    return _save(ledger, name, None, expected)
+
+
+def resolve(ledger: Ledger, name: str, *, budget: int = 1200) -> dict:
+    """只读快照。budget 按和 brief 相同的序列化证据字符计算，不含响应元数据。"""
+    if type(budget) is not int or not 1 <= budget <= 6000:
+        raise ValueError("交接预算须为 1–6000 字符")
+    with ledger.connection() as conn:
+        conn.execute("BEGIN")
+        current = _binding(conn, ledger, name)
+        result = {
+            "name": name,
+            "environment": ledger.environment,
+            "revision": current["revision"] if current else 0,
+            "status": "missing",
+            "records": [],
+            "references": {},
+            "reasons": {},
+        }
+        if current is None or current["refs"] is None:
+            return result
+        refs = _normalize(ledger, json.loads(current["refs"]))
+        result["references"] = refs
+        records, reasons = _materialize(conn, ledger, refs)
+        size = len("\n".join(map(_serialize, records)))
+        if size > budget:
+            reasons["$group"] = "budget"
+        if reasons:
+            result.update(status="blocked", reasons=reasons)
+        else:
+            result.update(status="ready", records=records)
+        return result

@@ -14,6 +14,7 @@ from paicli.memory import MemoryManager
 
 from .answer import LocalReader, select_result
 from .extract import propose
+from .handoff import compose, resolve, retire
 from .scope import ENVIRONMENTS
 from .store import Brief, Ledger
 
@@ -56,18 +57,77 @@ def demo() -> None:
         show(ledger.brief(q))
 
 
+def _refs(values: list[str]) -> dict[str, int]:
+    refs = {}
+    for text in values:
+        key, sep, rev = text.rpartition("@")
+        if not sep or not rev.isascii() or not rev.isdecimal() or key in refs:
+            raise ValueError("请提供不同的 --source 键@版本，如 test.command@1")
+        refs[key] = int(rev)
+    return refs
+
+
+def _show_handoff(result: dict) -> None:
+    print(f"{result['name']} v{result['revision']} · {result['status']}")
+    if result["status"] == "ready":
+        for item in result["records"]:
+            print(f"  [{item['key']} v{item['version']} · {item['source']}] {item['value']}")
+    elif result["status"] == "missing":
+        print("  当前范围没有此交接，或它已撤销。")
+    else:
+        print("  已确认", ", ".join(f"{k}@{v}" for k, v in result["references"].items()))
+        for key, reason in result["reasons"].items():
+            print(f"  {key} · {reason}")
+        if result["reasons"].get("$group") == "budget":
+            print("  预算不足，不能拆开交付。请检查 --budget。")
+        else:
+            print("  交接已暂停。请用 get 核对来源版本，再用 compose 重新确认。")
+
+
+def demo_handoff() -> None:
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        db = Ledger(root / "handoff.db", root, "demo", environment="local")
+        db.write("test.command", "uv run pytest -q", expected=0)
+        db.write("custom.test.policy", "仅限隔离容器，禁止连接生产库", expected=0)
+        refs = {"test.command": 1, "custom.test.policy": 1}
+        compose(db, "tests", refs, expected=0)
+        print("1  单搜命令，检查是否漏掉前置条件")
+        show(db.brief("uv run pytest"))
+        print("2  改用已确认的交接，命令和限制一起给出")
+        _show_handoff(resolve(db, "tests"))
+        db.write("custom.test.policy", "仅限一次性测试库，运行前核对连接目标", expected=1)
+        print("3  仅限制更新，旧交接暂停")
+        _show_handoff(resolve(db, "tests"))
+        print("4  演示脚本模拟人工复核，明确绑定新版本")
+        compose(db, "tests", {**refs, "custom.test.policy": 2}, expected=1)
+        _show_handoff(resolve(db, "tests"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="reporelay", description="RepoRelay · 可追溯的研发交接记忆"
     )
     parser.add_argument("--project", type=Path, default=Path.cwd(), help="项目根目录")
     parser.add_argument("--profile", default="local", help="本地逻辑分区，不提供账号认证")
-    parser.add_argument("--version", action="version", version="RepoRelay 0.1.0")
+    parser.add_argument("--version", action="version", version="RepoRelay 0.2.0")
     parser.add_argument(
         "--env", choices=ENVIRONMENTS, default="shared", help="独立的约定范围，默认 shared"
     )
     actions = parser.add_subparsers(dest="action", required=True)
-    actions.add_parser("demo", help="临时目录演示新旧命令冲突，离线运行")
+    demo_parser = actions.add_parser("demo", help="在临时目录离线演示")
+    demo_parser.add_argument("--handoff", action="store_true", help="演示命令与约束的联动失效")
+    sub = actions.add_parser("compose", help="绑定同一环境下的多个来源版本")
+    sub.add_argument("name")
+    sub.add_argument("--source", action="append", required=True, help="键@版本，重复提供 2–16 次")
+    sub.add_argument("--expect", type=int, required=True, help="交接版本，首次填 0")
+    sub = actions.add_parser("handoff", help="按名字读取整组交接，失效时不展示任何正文")
+    sub.add_argument("name")
+    sub.add_argument("--budget", type=int, default=1200)
+    sub.add_argument("--json", action="store_true")
+    sub = actions.add_parser("retire", help="撤销交接，保留原始事实")
+    sub.add_argument("name")
+    sub.add_argument("--expect", type=int, required=True)
     actions.add_parser("scan", help="预览 pyproject.toml 中的交接约定")
     accept = actions.add_parser("accept", help="确认 scan 列出的一条约定")
     accept.add_argument("key")
@@ -94,7 +154,10 @@ def main() -> None:
     sub.add_argument("--json", action="store_true")
     args = parser.parse_args()
     if args.action == "demo":
-        demo()
+        if args.handoff:
+            demo_handoff()
+        else:
+            demo()
         return
     try:
         store = Ledger(
@@ -103,7 +166,21 @@ def main() -> None:
             args.profile,
             environment=args.env,
         )
-        if args.action in ("scan", "accept"):
+        if args.action == "compose":
+            rev = compose(store, args.name, _refs(args.source), expected=args.expect)
+            print(f"{args.name} v{rev} 已确认")
+        elif args.action == "retire":
+            rev = retire(store, args.name, expected=args.expect)
+            print(f"{args.name} v{rev} 已撤销，来源保持不变")
+        elif args.action == "handoff":
+            result = resolve(store, args.name, budget=args.budget)
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                _show_handoff(result)
+            if result["status"] != "ready":
+                raise SystemExit(1)
+        elif args.action in ("scan", "accept"):
             if args.env != "shared":
                 raise ValueError("项目级字段使用 --env shared")
             digest, fields = propose(store.root)

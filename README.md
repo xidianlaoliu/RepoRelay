@@ -1,11 +1,13 @@
 # RepoRelay · 研发交接记忆助手
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-2563eb)](pyproject.toml)
-[![Release](https://img.shields.io/badge/release-v0.1.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.1.0)
+[![Release](https://img.shields.io/badge/release-v0.2.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.2.0)
 [![Offline](https://img.shields.io/badge/demo-offline-475569)](#快速开始)
-[![Tests](https://img.shields.io/badge/local_tests-142_passed-16803c)](scripts/verify.py)
+[![Tests](https://img.shields.io/badge/local_tests-159_passed-16803c)](scripts/verify.py)
 
-**本地测试改成了 `uv run pytest -q`，CI 仍用 `pytest -q`。下次打开终端，助手应该推荐哪一条？**
+**测试命令没变，但安全要求更新了。昨天的交接说明今天还能直接用吗？**
+
+v0.2.0 新增[绑定来源版本的交接](docs/交接与来源版本.md)。把一条命令和它必须遵守的条件一起确认。任何一项改版、过期、删除或失去有效依据，或者总预算容不下整组，`handoff` 就会暂停交付，返回原因。
 
 RepoRelay 在本机记录项目约定，按项目、用户标签和环境查询。每条建议带有版本和出处。依据发生变化时，助手暂停推荐，提示开发者重新确认。
 
@@ -19,6 +21,29 @@ RepoRelay 在本机记录项目约定，按项目、用户标签和环境查询�
 git clone https://github.com/xidianlaoliu/RepoRelay.git
 cd RepoRelay
 uv sync --frozen --extra dev --python 3.12
+uv run --frozen reporelay demo --handoff
+```
+
+演示使用临时数据库，模拟一次人工复核。先看搜索为什么漏掉限制，再观察三次交接状态。
+
+```text
+tests v1 · ready
+  [custom.test.policy v1 · manual] 仅限隔离容器，禁止连接生产库
+  [test.command v1 · manual] uv run pytest -q
+tests v1 · blocked
+  已确认 custom.test.policy@1, test.command@1
+  custom.test.policy · version_changed
+tests v2 · ready
+  [custom.test.policy v2 · manual] 仅限一次性测试库，运行前核对连接目标
+  [test.command v1 · manual] uv run pytest -q
+```
+
+`brief` 用于搜索资料，可能只命中命令。需要一份完整的交接说明时，用 `compose` 明确确认来源，再用 `handoff` 按名称取回。[可复制的命令示例](docs/使用手册.md#按版本交接)展示如何确认、重新确认和撤销。默认不执行记录里的任何命令。
+
+<details>
+<summary>对照旧版的单条记忆查询</summary>
+
+```bash
 uv run --frozen reporelay demo
 ```
 
@@ -36,6 +61,8 @@ uv run --frozen reporelay demo
 没有足够的当前证据，请核对项目约定。
   跳过 test.command · source_changed
 ```
+
+</details>
 
 ## 在自己的 Python 项目试一次
 
@@ -85,6 +112,8 @@ flowchart LR
 
 ## 评测结果
 
+**交接回放**　[10 个合成场景](evals/handoff.json)中，3 个允许交付的场景均完整返回，7 个不可交付的场景均未返回正文。新增路径依赖明确指定的来源版本，没有测试自然语言识别或生产准确率。另有一个非操作意图的未计分示例。
+
 在 15 道自编开发题上，固定 BM25 与前三条候选上限，仅改变是否过滤旧版记录。**含旧测试命令的查询从 3/15 降至 0/15。** 前提是同一事实使用了相同的键。
 
 | 检索策略 | 有答案首位命中 /11 | 前三条命中 /11 | 无答案时返回空 /4 |
@@ -99,7 +128,7 @@ flowchart LR
 uv run --frozen python scripts/verify.py
 ```
 
-这条命令使用临时 HOME 和离线占位配置，运行测试、演示并逐题对照词法基线。可选模型的安装步骤见[使用手册](docs/使用手册.md)。
+这条命令使用临时 HOME 和离线占位配置，运行测试、两种演示、10 题交接回放并逐题对照 15 题词法基线。可选模型的安装步骤见[使用手册](docs/使用手册.md)。
 
 ## 项目来源
 

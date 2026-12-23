@@ -68,6 +68,11 @@ class Ledger:
               scope TEXT NOT NULL, operation TEXT NOT NULL, fingerprint TEXT NOT NULL,
               revision INTEGER NOT NULL, PRIMARY KEY(scope,operation))""")
 
+            # NULL refs 为撤销标记；交接只引用本分区的键和修订，不复制来源正文。
+            c.execute("""CREATE TABLE IF NOT EXISTS handoffs(
+              scope TEXT NOT NULL, name TEXT NOT NULL, revision INTEGER NOT NULL,
+              refs TEXT, PRIMARY KEY(scope,name))""")
+
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
         c = sqlite3.connect(self.db, timeout=5)

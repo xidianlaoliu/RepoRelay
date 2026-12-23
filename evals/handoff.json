@@ -1,0 +1,235 @@
+{
+  "protocol": "version-bound-handoff-v1",
+  "rows": [
+    {
+      "brief_excluded": {},
+      "brief_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "budget": 1200,
+      "case": "normal",
+      "expected": "ready",
+      "handoff_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "passed": true,
+      "question": "本地测试命令和约束",
+      "reasons": {},
+      "reviewed_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "status": "ready",
+      "unscored": {
+        "brief_refs": {
+          "test.command": 1
+        },
+        "handoff": "未调用。交接按名称读取，无法判断自然语言意图。",
+        "question": "pytest 的作者是谁"
+      }
+    },
+    {
+      "brief_excluded": {
+        "custom.test.policy": "no_match"
+      },
+      "brief_refs": {
+        "test.command": 1
+      },
+      "budget": 1200,
+      "case": "command_only_query",
+      "expected": "ready",
+      "handoff_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "passed": true,
+      "question": "uv run pytest",
+      "reasons": {},
+      "reviewed_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "status": "ready"
+    },
+    {
+      "brief_excluded": {
+        "custom.test.policy": "budget"
+      },
+      "brief_refs": {
+        "test.command": 1
+      },
+      "budget": 150,
+      "case": "tight_budget",
+      "expected": "blocked",
+      "handoff_refs": {},
+      "passed": true,
+      "question": "本地测试命令和约束",
+      "reasons": {
+        "$group": "budget"
+      },
+      "reviewed_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "status": "blocked"
+    },
+    {
+      "brief_excluded": {
+        "custom.test.policy": "expired"
+      },
+      "brief_refs": {
+        "test.command": 1
+      },
+      "budget": 1200,
+      "case": "expired",
+      "expected": "blocked",
+      "handoff_refs": {},
+      "passed": true,
+      "question": "本地测试命令和约束",
+      "reasons": {
+        "custom.test.policy": "expired"
+      },
+      "reviewed_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "status": "blocked"
+    },
+    {
+      "brief_excluded": {
+        "custom.test.policy": "deleted"
+      },
+      "brief_refs": {
+        "test.command": 1
+      },
+      "budget": 1200,
+      "case": "deleted",
+      "expected": "blocked",
+      "handoff_refs": {},
+      "passed": true,
+      "question": "本地测试命令和约束",
+      "reasons": {
+        "custom.test.policy": "deleted"
+      },
+      "reviewed_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "status": "blocked"
+    },
+    {
+      "brief_excluded": {
+        "custom.test.policy": "source_changed"
+      },
+      "brief_refs": {
+        "test.command": 1
+      },
+      "budget": 1200,
+      "case": "source_changed",
+      "expected": "blocked",
+      "handoff_refs": {},
+      "passed": true,
+      "question": "本地测试命令和约束",
+      "reasons": {
+        "custom.test.policy": "source_changed"
+      },
+      "reviewed_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "status": "blocked"
+    },
+    {
+      "brief_excluded": {},
+      "brief_refs": {
+        "custom.test.policy": 2,
+        "test.command": 1
+      },
+      "budget": 1200,
+      "case": "revised",
+      "expected": "blocked",
+      "handoff_refs": {},
+      "passed": true,
+      "question": "本地测试命令和约束",
+      "reasons": {
+        "custom.test.policy": "version_changed"
+      },
+      "reviewed_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "status": "blocked"
+    },
+    {
+      "brief_excluded": {},
+      "brief_refs": {
+        "custom.test.policy": 3,
+        "test.command": 1
+      },
+      "budget": 1200,
+      "case": "deleted_then_recreated",
+      "expected": "blocked",
+      "handoff_refs": {},
+      "passed": true,
+      "question": "本地测试命令和约束",
+      "reasons": {
+        "custom.test.policy": "version_changed"
+      },
+      "reviewed_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "status": "blocked"
+    },
+    {
+      "brief_excluded": {},
+      "brief_refs": {},
+      "budget": 1200,
+      "case": "different_environment",
+      "expected": "missing",
+      "handoff_refs": {},
+      "passed": true,
+      "question": "本地测试命令和约束",
+      "reasons": {},
+      "reviewed_refs": {
+        "custom.test.policy": 1,
+        "test.command": 1
+      },
+      "status": "missing"
+    },
+    {
+      "brief_excluded": {},
+      "brief_refs": {
+        "custom.test.policy": 2,
+        "test.command": 1
+      },
+      "budget": 1200,
+      "case": "reviewed_again",
+      "expected": "ready",
+      "handoff_refs": {
+        "custom.test.policy": 2,
+        "test.command": 1
+      },
+      "passed": true,
+      "question": "本地测试命令和约束",
+      "reasons": {},
+      "reviewed_refs": {
+        "custom.test.policy": 2,
+        "test.command": 1
+      },
+      "status": "ready"
+    }
+  ],
+  "scope": "合成场景。brief 用词法搜索，handoff 按名称与已确认版本读取。",
+  "scores": {
+    "brief_command_on_hold": 6,
+    "brief_complete_on_ready": 2,
+    "handoff_command_on_hold": 0,
+    "handoff_complete_on_ready": 3,
+    "handoff_passed": 10,
+    "hold_cases": 7,
+    "ready_cases": 3
+  }
+}

@@ -2,6 +2,12 @@
 
 This file tracks the Python port against the existing Java and TypeScript implementations.
 
+## RepoRelay extension
+
+RepoRelay v0.2.0 adds [version-bound handoffs](交接与来源版本.md) to its separate CLI.
+`compose`, `handoff`, and `retire` operate on explicit source revisions in one scope.
+Search remains independent. This feature does not execute commands or change the upstream agent.
+
 ## Implemented
 
 - CLI:

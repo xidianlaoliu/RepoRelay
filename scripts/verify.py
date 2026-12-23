@@ -34,6 +34,12 @@ def main() -> None:
 
         run("-m", "pytest", "-p", "no:cacheprovider", "-o", "addopts=", "-q")
         run("-m", "paicli.relay", "demo")
+        run("-m", "paicli.relay", "demo", "--handoff")
+        handoff = json.loads(run("evals/handoff.py", capture=True))
+        saved = json.loads((ROOT / "evals/handoff.json").read_text(encoding="utf-8"))
+        if handoff != saved:
+            raise SystemExit("交接回放与已发布样例不符，请检查来源、版本和返回状态。")
+        print("Handoff replay matched", len(handoff["rows"]), "cases.")
         actual = json.loads(run("evals/memory.py", capture=True))
         expected = json.loads((ROOT / "evals/offline.json").read_text(encoding="utf-8"))
         if actual["scores"] != expected["scores"] or actual["rows"] != expected["rows"]:
