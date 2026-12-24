@@ -110,8 +110,14 @@ def retire(ledger: Ledger, name: str, *, expected: int) -> int:
     return _save(ledger, name, None, expected)
 
 
-def resolve(ledger: Ledger, name: str, *, budget: int = 1200) -> dict:
+def resolve(
+    ledger: Ledger, name: str, *, budget: int = 1200, expected_revision: int | None = None
+) -> dict:
     """只读快照。budget 按和 brief 相同的序列化证据字符计算，不含响应元数据。"""
+    if expected_revision is not None and (
+        type(expected_revision) is not int or not 1 <= expected_revision < 2**63
+    ):
+        raise ValueError("指定的交接版本须为正整数")
     if type(budget) is not int or not 1 <= budget <= 6000:
         raise ValueError("交接预算须为 1–6000 字符")
     with ledger.connection() as conn:
@@ -127,6 +133,10 @@ def resolve(ledger: Ledger, name: str, *, budget: int = 1200) -> dict:
             "reasons": {},
         }
         if current is None or current["refs"] is None:
+            return result
+        # 在同一个快照里先核对交接本身。旧授权不能读取新绑定的来源集合。
+        if expected_revision is not None and current["revision"] != expected_revision:
+            result.update(status="blocked", reasons={"$group": "handoff_changed"})
             return result
         refs = _normalize(ledger, json.loads(current["refs"]))
         result["references"] = refs

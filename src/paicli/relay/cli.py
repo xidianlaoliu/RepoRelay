@@ -140,7 +140,7 @@ def main() -> None:
     )
     parser.add_argument("--project", type=Path, default=Path.cwd(), help="项目根目录")
     parser.add_argument("--profile", default="local", help="本地逻辑分区，不提供账号认证")
-    parser.add_argument("--version", action="version", version="RepoRelay 0.3.0")
+    parser.add_argument("--version", action="version", version="RepoRelay 0.4.0")
     parser.add_argument(
         "--env", choices=ENVIRONMENTS, default="shared", help="独立的约定范围，默认 shared"
     )
@@ -196,6 +196,11 @@ def main() -> None:
     sub.add_argument("--bge", type=Path, help="本地 BGE 路径，启用混合检索")
     sub.add_argument("--mlx", type=Path, help="可选，本地模型只选择一条已召回的依据")
     sub.add_argument("--json", action="store_true")
+    serve_parser = actions.add_parser("serve", help="只用 MCP 标准输入输出分享指定版本的交接")
+    serve_parser.add_argument("--handoff", required=True, help="只读绑定，如 tests@2")
+    serve_parser.add_argument(
+        "--budget", type=int, default=1200, help="工具正文字符数，含外层 JSON"
+    )
     args = parser.parse_args()
     if args.action == "demo":
         if args.handoff:
@@ -209,8 +214,13 @@ def main() -> None:
             args.project,
             args.profile,
             environment=args.env,
+            read_only=args.action == "serve",
         )
-        if args.action == "compose":
+        if args.action == "serve":
+            from .bridge import Binding, serve
+
+            asyncio.run(serve(store, Binding.parse(args.handoff, args.budget)))
+        elif args.action == "compose":
             rev = compose(store, args.name, _refs(args.source), expected=args.expect)
             print(f"{args.name} v{rev} 已确认")
         elif args.action == "retire":

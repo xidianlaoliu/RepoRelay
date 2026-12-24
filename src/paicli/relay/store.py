@@ -46,6 +46,7 @@ class Ledger:
         *,
         environment: str | None = None,
         clock: Callable[[], float] = time.time,
+        read_only: bool = False,
     ):
         self.root = project.resolve(strict=True)
         if not self.root.is_dir() or not re.fullmatch(r"[\w.-]{1,64}", profile):
@@ -58,6 +59,10 @@ class Ledger:
             identity.append(environment)
         self.scope = json.dumps(identity)
         self.db, self.clock = db, clock
+        self.read_only = read_only
+        if read_only:
+            # 服务模式不能建库、迁移或写账本。不存在时由读工具返回不可用。
+            return
         db.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self.connection() as c:
             c.execute("""CREATE TABLE IF NOT EXISTS decisions(
@@ -78,7 +83,12 @@ class Ledger:
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
-        c = sqlite3.connect(self.db, timeout=5)
+        if self.read_only:
+            # as_uri 也会转义数据库路径中可能改变 URI 参数含义的 ? 和 #。
+            c = sqlite3.connect(self.db.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
+            c.execute("PRAGMA query_only = ON")
+        else:
+            c = sqlite3.connect(self.db, timeout=5)
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA foreign_keys = ON")
         try:

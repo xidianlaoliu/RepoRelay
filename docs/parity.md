@@ -4,6 +4,11 @@ This file tracks the Python port against the existing Java and TypeScript implem
 
 ## RepoRelay extension
 
+RepoRelay v0.4.0 exposes [one pinned, read-only handoff over MCP stdio](只读交接与MCP.md).
+The operator selects the scope and handoff revision at startup. The single tool takes no arguments.
+It rechecks sources at read time, rejects stale bindings, and never runs the stored commands.
+The upstream general-purpose MCP server remains separate.
+
 RepoRelay v0.3.0 adds [explicit temporary overrides and read-only explanations](时效与历史解释.md).
 `remember --temporary` binds a valid base revision. After expiry, `restore` requires an explicit
 decision and revalidates the original evidence and absolute deadline inside a new write transaction.

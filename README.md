@@ -1,11 +1,26 @@
 # RepoRelay · 研发交接记忆助手
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-2563eb)](pyproject.toml)
-[![Release](https://img.shields.io/badge/release-v0.3.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.3.0)
+[![Release](https://img.shields.io/badge/release-v0.4.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.4.0)
 [![Offline](https://img.shields.io/badge/demo-offline-475569)](#快速开始)
 [![Tests](https://img.shields.io/badge/tests-lifecycle-16803c)](tests/test_relay_lifecycle.py)
 
-**昨天为排查故障临时换了一条测试命令。今天交接时，应该告诉同事哪一条？**
+**给 Agent 一份经过确认的交接，怎样让它看到测试命令和运行限制，又不能翻看整个账本？**
+
+v0.4.0 新增[只读 MCP 交接服务](docs/只读交接与MCP.md)。启动时指定项目、环境和交接修订。Agent 只能调用无参数的 `read_project_handoff`。每次读取都复核版本、来源和期限。资料失效或放不下完整结果时，返回空记录和原因。
+
+```mermaid
+flowchart LR
+    A["用户确认命令和运行条件"] --> B["交接 tests@1"]
+    B --> C["MCP stdio · 一个只读工具"]
+    C --> D{"版本、来源、期限、预算"}
+    D -->|"都满足"| E["返回整组参考资料"]
+    D -->|"有一项失败"| F["空记录与原因"]
+```
+
+[用 Python 客户端读取一次](docs/只读交接与MCP.md#2-先准备一份确实存在的交接) · [工具源码](src/paicli/relay/bridge.py) · [stdio 联调](tests/test_relay_bridge.py)。不会自动修改你的客户端配置。接入外部客户端前，请核对允许共享的内容。
+
+### 昨天的临时命令今天还能用吗？
 
 v0.3.0 新增[临时覆盖与只读历史解释](docs/时效与历史解释.md)。通过 `remember --temporary --ttl` 指定这次变更临时生效。到期后，`get` 停止给建议，`explain` 说明当时覆盖的是哪个版本。人确认后，`restore` 再次核对原始来源和期限，创建新修订。旧交接仍需单独确认。
 
@@ -118,6 +133,7 @@ flowchart LR
 
 | 问题 | 设计取舍 | 源码 |
 |---|---|---|
+| 只让客户端读一个已确认的版本 | 使用 MCP 官方 Python SDK，启动时固定范围，按调用复核，禁止任意换键或读取历史 | [只读服务](src/paicli/relay/bridge.py) |
 | 旧约定可供解释，当前是否还能用 | 独立记录更新和时间维度。临时覆盖的到期只开放复核，恢复后仍需重新绑定交接 | [生命周期规则](src/paicli/relay/lifecycle.py) |
 | 本地和 CI 互相覆盖 | 环境在检索前确定，已知别名归一，缺少必要范围时拒绝写入 | [范围规则](src/paicli/relay/scope.py) |
 | 两个终端同时更正同一条约定 | SQLite 事务内比较预期版本，可选操作编号处理请求重试 | [版本账本](src/paicli/relay/store.py) |
@@ -134,12 +150,12 @@ flowchart LR
 在同步了开发依赖的项目根目录运行以下命令。覆盖到期边界、证据变化、跨环境隔离、操作重试、并发确认和整组重新绑定。无需模型或外部服务。
 
 ```bash
-uv run --frozen python -m pytest tests/test_relay_lifecycle.py tests/test_handoff.py
+uv run --frozen python -m pytest tests/test_relay_lifecycle.py tests/test_handoff.py tests/test_relay_bridge.py
 ```
 
 ## 历史评测结果
 
-以下保留 v0.1 和 v0.2 的研发记录。场景由项目自行构造，仅用于理解旧版回归，不代表 v0.3 的线上效果。
+以下保留 v0.1 和 v0.2 的研发记录。场景由项目自行构造，仅用于理解旧版回归，不代表新版线上效果。
 
 **交接回放**　[10 个合成场景](evals/handoff.json)中，3 个允许交付的场景均完整返回，7 个不可交付的场景均未返回正文。新增路径依赖明确指定的来源版本，没有测试自然语言识别或生产准确率。另有一个非操作意图的未计分示例。
 
