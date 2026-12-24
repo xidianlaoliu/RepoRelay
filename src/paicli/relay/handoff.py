@@ -65,6 +65,7 @@ def _materialize(
                     "value": row["value"],
                     "source": row["evidence"] or "manual",
                     "environment": ledger.environment,
+                    **({"expires_at": row["expires"]} if row["expires"] is not None else {}),
                 }
             )
     return ([] if reasons else records), reasons

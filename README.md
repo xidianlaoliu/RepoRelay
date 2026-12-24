@@ -1,11 +1,25 @@
 # RepoRelay · 研发交接记忆助手
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-2563eb)](pyproject.toml)
-[![Release](https://img.shields.io/badge/release-v0.2.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.2.0)
+[![Release](https://img.shields.io/badge/release-v0.3.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.3.0)
 [![Offline](https://img.shields.io/badge/demo-offline-475569)](#快速开始)
-[![Tests](https://img.shields.io/badge/local_tests-159_passed-16803c)](scripts/verify.py)
+[![Tests](https://img.shields.io/badge/tests-lifecycle-16803c)](tests/test_relay_lifecycle.py)
 
-**测试命令没变，但安全要求更新了。昨天的交接说明今天还能直接用吗？**
+**昨天为排查故障临时换了一条测试命令。今天交接时，应该告诉同事哪一条？**
+
+v0.3.0 新增[临时覆盖与只读历史解释](docs/时效与历史解释.md)。通过 `remember --temporary --ttl` 指定这次变更临时生效。到期后，`get` 停止给建议，`explain` 说明当时覆盖的是哪个版本。人确认后，`restore` 再次核对原始来源和期限，创建新修订。旧交接仍需单独确认。
+
+```mermaid
+flowchart LR
+    A["常规命令 v1"] --> B["临时例外 v2"]
+    B -->|"截止日到达"| C["当前建议暂停"]
+    C -->|"explain"| D["只读解释"]
+    D -->|"人工确认并通过复核"| E["新修订 v3"]
+    D -->|"原依据失效"| F["保持暂停"]
+    E --> G["重新确认交接"]
+```
+
+[在临时目录走完一次恢复](docs/时效与历史解释.md#2-跟着真实命令走一遍) · [看 Python 的时间与来源判断](src/paicli/relay/lifecycle.py) · [回归约束](tests/test_relay_lifecycle.py)
 
 v0.2.0 新增[绑定来源版本的交接](docs/交接与来源版本.md)。把一条命令和它必须遵守的条件一起确认。任何一项改版、过期、删除或失去有效依据，或者总预算容不下整组，`handoff` 就会暂停交付，返回原因。
 
@@ -104,13 +118,28 @@ flowchart LR
 
 | 问题 | 设计取舍 | 源码 |
 |---|---|---|
+| 旧约定可供解释，当前是否还能用 | 独立记录更新和时间维度。临时覆盖的到期只开放复核，恢复后仍需重新绑定交接 | [生命周期规则](src/paicli/relay/lifecycle.py) |
 | 本地和 CI 互相覆盖 | 环境在检索前确定，已知别名归一，缺少必要范围时拒绝写入 | [范围规则](src/paicli/relay/scope.py) |
 | 两个终端同时更正同一条约定 | SQLite 事务内比较预期版本，可选操作编号处理请求重试 | [版本账本](src/paicli/relay/store.py) |
 | 编辑无关字段导致旧记录误失效 | 配置确认后保存字段指纹，普通手工依据仍按整文件复核 | [配置提取](src/paicli/relay/extract.py) |
 | 用户换个问法就找不到记录 | FTS5 BM25 负责词法检索，可选 BGE 表示语义，RRF 融合排名 | [检索器](src/paicli/relay/retrieval.py) |
 | 模型给出不存在的命令 | 明确开启 MLX 后仅允许选择本次候选键，程序返回原记录并复核版本 | [模型选择](src/paicli/relay/answer.py) |
 
-## 评测结果
+## 版本依据
+
+生命周期设计借鉴 [MemFSM，EMNLP 2026 主会](https://aclanthology.org/2026.emnlp-main.260/)对事件更新与时间到期的区分，以及 [APEX-MEM，ACL 2026 主会](https://aclanthology.org/2026.acl-long.749/)对事实、时间和来源的组织。现有确认键与 SQLite 事务足够承载这一层关系。没有引入外部模型、图数据库或自动恢复权限。[设计取舍与边界](docs/时效与历史解释.md#3-从论文读到-python)
+
+## 验证本次改动
+
+在同步了开发依赖的项目根目录运行以下命令。覆盖到期边界、证据变化、跨环境隔离、操作重试、并发确认和整组重新绑定。无需模型或外部服务。
+
+```bash
+uv run --frozen python -m pytest tests/test_relay_lifecycle.py tests/test_handoff.py
+```
+
+## 历史评测结果
+
+以下保留 v0.1 和 v0.2 的研发记录。场景由项目自行构造，仅用于理解旧版回归，不代表 v0.3 的线上效果。
 
 **交接回放**　[10 个合成场景](evals/handoff.json)中，3 个允许交付的场景均完整返回，7 个不可交付的场景均未返回正文。新增路径依赖明确指定的来源版本，没有测试自然语言识别或生产准确率。另有一个非操作意图的未计分示例。
 

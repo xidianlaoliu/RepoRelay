@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import lifecycle
 from .extract import evidence_digest, reviewed_field
 from .retrieval import rank
 from .scope import ENVIRONMENTS, canonical
@@ -73,10 +74,13 @@ class Ledger:
               scope TEXT NOT NULL, name TEXT NOT NULL, revision INTEGER NOT NULL,
               refs TEXT, PRIMARY KEY(scope,name))""")
 
+            lifecycle.ensure_links(c)
+
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
         c = sqlite3.connect(self.db, timeout=5)
         c.row_factory = sqlite3.Row
+        c.execute("PRAGMA foreign_keys = ON")
         try:
             with c:
                 yield c
@@ -98,10 +102,17 @@ class Ledger:
             return hashlib.file_digest(stream, "sha256").hexdigest()
 
     def _status(self, row: sqlite3.Row) -> str:
+        return self._status_at(row, self.clock())
+
+    def _status_at(self, row: sqlite3.Row, now: float, source_state: str | None = None) -> str:
         if row["value"] is None:
             return "deleted"
-        if row["expires"] is not None and row["expires"] <= self.clock():
+        if row["expires"] is not None and row["expires"] <= now:
             return "expired"
+        source_state = source_state or self._source_status(row)
+        return "current" if source_state in {"verified", "manual"} else source_state
+
+    def _source_status(self, row: sqlite3.Row) -> str:
         if row["evidence"]:
             try:
                 if row["digest"].startswith("field-v1:"):
@@ -117,7 +128,47 @@ class Ledger:
                     return "source_changed"
             except (OSError, ValueError):
                 return "source_missing"
-        return "current"
+            return "verified"
+        return "manual"
+
+    def _commit(
+        self,
+        key: str,
+        expected: int,
+        operation_id: str | None,
+        request: list[object],
+        apply: Callable[[sqlite3.Connection, sqlite3.Row | None, float], int],
+    ) -> int:
+        """三条写路径共用版本比较和回执。回执只证明操作发生过，不授予当前资格。"""
+        if type(expected) is not int or not 0 <= expected < 2**63 - 1:
+            raise ValueError("预期版本必须是有效的非负整数")
+        if operation_id is not None and not re.fullmatch(r"[A-Za-z0-9._-]{1,96}", operation_id):
+            raise ValueError("操作编号格式不正确")
+        if not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", key):
+            raise ValueError("请用小写稳定键，如 test.command")
+        fingerprint = hashlib.sha256(json.dumps(request, ensure_ascii=False).encode()).hexdigest()
+        with self.connection() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if operation_id is not None:
+                saved = c.execute(
+                    "SELECT fingerprint,revision FROM receipts WHERE scope=? AND operation=?",
+                    (self.scope, operation_id),
+                ).fetchone()
+                if saved is not None:
+                    if saved["fingerprint"] != fingerprint:
+                        raise Conflict("操作编号已用于不同请求")
+                    return saved["revision"]
+            prev = lifecycle.revision(c, self.scope, key)
+            rev = prev["rev"] if prev else 0
+            if expected != rev:
+                raise Conflict(f"版本已变化，当前为 v{rev}，请先核对 history")
+            new_rev = apply(c, prev, self.clock())
+            if operation_id is not None:
+                c.execute(
+                    "INSERT INTO receipts VALUES (?,?,?,?)",
+                    (self.scope, operation_id, fingerprint, new_rev),
+                )
+            return new_rev
 
     def write(
         self,
@@ -129,56 +180,34 @@ class Ledger:
         ttl: int | None = None,
         reviewed_digest: str | None = None,
         operation_id: str | None = None,
+        temporary: bool = False,
     ) -> int:
-        """expected=0 表示初次创建。删除只保留无正文版本号，阻止过时写入。"""
+        """普通更新永久取代前一版本。临时覆盖必须显式指定，并绑定一个有效基础版本。"""
         key = canonical(key, self.environment)
-        if operation_id is not None and not re.fullmatch(r"[A-Za-z0-9._-]{1,96}", operation_id):
-            raise ValueError("操作编号格式不正确")
-        if not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", key):
-            raise ValueError("请用小写稳定键，如 test.command")
         if value is not None:
             value = value.strip()
             if not value or len(value) > 2048 or not value.isprintable():
                 raise ValueError("请提供 1 到 2048 个可打印字符的约定")
-        if ttl is not None and not 0 < ttl <= 31536000:
+        if ttl is not None and (type(ttl) is not int or not 0 < ttl <= 31536000):
             raise ValueError("有效期为 1 秒至 365 天")
+        if type(temporary) is not bool or (temporary and (value is None or ttl is None)):
+            raise ValueError("临时覆盖须提供正文和 --ttl 有效秒数")
         if evidence is not None and (
             not evidence or len(evidence) > 256 or not evidence.isprintable()
         ):
             raise ValueError("无效依据路径")
-        with self.connection() as c:
-            c.execute("BEGIN IMMEDIATE")
-            fingerprint = hashlib.sha256(
-                json.dumps(
-                    [key, value, expected, evidence, ttl, reviewed_digest], ensure_ascii=False
-                ).encode()
-            ).hexdigest()
+        # 普通写入保留 v0.2 的请求指纹，升级前已经成功的请求仍可安全重试。
+        request: list[object] = [key, value, expected, evidence, ttl, reviewed_digest]
+        if temporary:
+            request.append("temporary")
 
-            def receipt(version: int) -> int:
-                if operation_id is not None:
-                    c.execute(
-                        "INSERT INTO receipts VALUES (?,?,?,?)",
-                        (self.scope, operation_id, fingerprint, version),
-                    )
-                return version
-
-            if operation_id is not None:
-                saved = c.execute(
-                    "SELECT fingerprint,revision FROM receipts WHERE scope=? AND operation=?",
-                    (self.scope, operation_id),
-                ).fetchone()
-                if saved is not None:
-                    if saved["fingerprint"] != fingerprint:
-                        raise Conflict("操作编号已用于不同请求")
-                    return saved["revision"]
-            prev = c.execute(
-                """SELECT * FROM decisions WHERE scope=? AND name=?
-                ORDER BY rev DESC LIMIT 1""",
-                (self.scope, key),
-            ).fetchone()
-            rev = prev["rev"] if prev else 0
-            if expected != rev:
-                raise Conflict(f"版本已变化，当前为 v{rev}，请先核对 history")
+        def apply(c: sqlite3.Connection, prev: sqlite3.Row | None, now: float) -> int:
+            if temporary:
+                if prev is None or self._status_at(prev, now) != "current":
+                    raise Conflict("临时覆盖需要一个当前有效的基础版本")
+                link = lifecycle.relation(c, prev)
+                if link and link["kind"] == "temporary":
+                    raise Conflict("不支持嵌套临时覆盖，请先确认长期约定")
             if reviewed_digest is not None:
                 if evidence != "pyproject.toml" or value is None:
                     raise ValueError("只能确认已预览的 pyproject.toml 字段")
@@ -188,12 +217,11 @@ class Ledger:
                 digest = "field-v1:" + field
             else:
                 digest = self._digest(evidence) if evidence else None
-            now = self.clock()
             if value is None:
                 if not prev or prev["value"] is None:
                     raise ValueError("无可删除的约定")
+                # 外键级联删除变更关系，保留无正文版本标记和幂等回执。
                 c.execute("DELETE FROM decisions WHERE scope=? AND name=?", (self.scope, key))
-                evidence = digest = ttl = None
             elif (
                 prev
                 and prev["value"] == value
@@ -202,21 +230,64 @@ class Ledger:
                 and prev["expires"] is None
                 and ttl is None
             ):
-                return receipt(rev)
+                return expected
+            rev = expected + 1
             c.execute(
                 "INSERT INTO decisions VALUES (?,?,?,?,?,?,?,?)",
                 (
                     self.scope,
                     key,
-                    rev + 1,
+                    rev,
                     value,
-                    evidence,
-                    digest,
+                    evidence if value else None,
+                    digest if value else None,
                     now,
-                    now + ttl if ttl else None,
+                    now + ttl if value and ttl else None,
                 ),
             )
-            return receipt(rev + 1)
+            if temporary:
+                lifecycle.bind(c, self.scope, key, rev, "temporary", expected)
+            return rev
+
+        return self._commit(key, expected, operation_id, request, apply)
+
+    def restore(
+        self, key: str, *, expected: int, base: int, operation_id: str | None = None
+    ) -> int:
+        """人工确认到期的临时覆盖。只复制所绑定的基础修订，不延长原有效期。"""
+        key = canonical(key, self.environment)
+        if type(base) is not int or not 1 <= base < 2**63:
+            raise ValueError("基础版本必须是有效的正整数")
+
+        def apply(c: sqlite3.Connection, prev: sqlite3.Row | None, now: float) -> int:
+            if prev is None:
+                raise Conflict("没有可复核的临时覆盖")
+            state, original = lifecycle.review_base(self, c, prev, base, now)
+            if original is None:
+                raise Conflict(f"无法恢复基础版本，原因 {state}")
+            rev = expected + 1
+            # 复制的是原证据指纹和绝对到期时间。不能用今天的新文件给昨天的值背书。
+            c.execute(
+                "INSERT INTO decisions VALUES (?,?,?,?,?,?,?,?)",
+                (
+                    self.scope,
+                    key,
+                    rev,
+                    original["value"],
+                    original["evidence"],
+                    original["digest"],
+                    now,
+                    original["expires"],
+                ),
+            )
+            lifecycle.bind(c, self.scope, key, rev, "restored", base)
+            return rev
+
+        return self._commit(key, expected, operation_id, ["restore", key, expected, base], apply)
+
+    def explain(self, key: str, *, revision: int | None = None) -> dict:
+        """说明修订、期限、来源和恢复资格，不把历史正文放进 Brief。"""
+        return lifecycle.explain(self, key, revision_id=revision)
 
     def history(self, key: str) -> list[dict]:
         key = canonical(key, self.environment)
@@ -256,6 +327,8 @@ class Ledger:
         result = {"key": key, "environment": self.environment, "state": state}
         if row:
             result["version"] = row["rev"]
+            if row["expires"] is not None:
+                result["expires_at"] = row["expires"]
             if state == "current":
                 result.update(value=row["value"], source=row["evidence"] or "manual")
         return result
@@ -295,6 +368,8 @@ class Ledger:
                 "value": row["value"],
                 "source": row["evidence"] or "manual",
             }
+            if row["expires"] is not None:
+                item["expires_at"] = row["expires"]
             if self.environment is not None:
                 item["environment"] = self.environment
             text = _serialize(item)

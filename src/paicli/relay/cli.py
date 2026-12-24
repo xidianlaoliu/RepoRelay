@@ -7,6 +7,7 @@ import asyncio
 import json
 import sqlite3
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -84,6 +85,35 @@ def _show_handoff(result: dict) -> None:
             print("  交接已暂停。请用 get 核对来源版本，再用 compose 重新确认。")
 
 
+def _show_explanation(result: dict) -> None:
+    """默认不打印原文。只有明确选择一个修订时才展示当时的文字。"""
+    revision = result["revision"]
+    version = f" v{revision}" if revision is not None else ""
+    print(f"{result['key']}{version} · {result['state']} · 仅供解释，不授权执行")
+    if result["state"] in ("missing", "deleted"):
+        return
+    print(
+        f"  最新 v{result['latest_revision']} · {result['change']} · 来源 {result['source']}"
+        f" ({result['source_state']})"
+    )
+    if result["expires_at"] is not None:
+        deadline = datetime.fromtimestamp(result["expires_at"], tz=UTC)
+        print("  有效期截至", deadline.isoformat(timespec="milliseconds"))
+    if result["expired"]:
+        print("  这条记录已过期。")
+    if result["superseded"]:
+        print("  已有更新的修订。")
+    if "recorded_value" in result:
+        print("  当时记录的原文", result["recorded_value"])
+    if "base_revision" in result:
+        print(f"  关联的基础版本 v{result['base_revision']}")
+    if result.get("review") == "needs_confirmation":
+        print(f"  请先用 explain {result['key']} --revision {result['base_revision']} 核对原文。")
+        print("  如仍适用，可用 restore 指定当前版本与基础版本，重新确认。")
+    elif result.get("review"):
+        print(f"  暂不可恢复，原因 {result['review']}")
+
+
 def demo_handoff() -> None:
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -110,7 +140,7 @@ def main() -> None:
     )
     parser.add_argument("--project", type=Path, default=Path.cwd(), help="项目根目录")
     parser.add_argument("--profile", default="local", help="本地逻辑分区，不提供账号认证")
-    parser.add_argument("--version", action="version", version="RepoRelay 0.2.0")
+    parser.add_argument("--version", action="version", version="RepoRelay 0.3.0")
     parser.add_argument(
         "--env", choices=ENVIRONMENTS, default="shared", help="独立的约定范围，默认 shared"
     )
@@ -135,13 +165,27 @@ def main() -> None:
     accept.add_argument("--digest", required=True, help="scan 输出的文件摘要")
     sub = actions.add_parser("get", help="按键查询当前有效值，JSON 输出")
     sub.add_argument("key")
-    for action in ("remember", "history", "forget"):
-        sub = actions.add_parser(action)
+    sub = actions.add_parser("explain", help="查看期限、修订和依据，不生成执行建议")
+    sub.add_argument("key")
+    sub.add_argument("--revision", type=int, help="明确指定修订时才显示当时原文")
+    sub.add_argument("--json", action="store_true")
+    sub = actions.add_parser("restore", help="复核到期的临时覆盖并将基础约定另存为新修订")
+    sub.add_argument("key")
+    sub.add_argument("--expect", type=int, required=True, help="当前临时覆盖的版本")
+    sub.add_argument("--base", type=int, required=True, help="已核对的基础版本")
+    sub.add_argument("--operation-id", help="同一恢复请求重试时沿用")
+    for action, help_text in (
+        ("remember", "登记一条约定，临时覆盖须同时指定 --temporary 和 --ttl"),
+        ("history", "列出该键保留的全部修订和原文"),
+        ("forget", "移除该键的历史正文并创建删除标记"),
+    ):
+        sub = actions.add_parser(action, help=help_text)
         sub.add_argument("key")
         if action == "remember":
             sub.add_argument("value")
             sub.add_argument("--evidence", help="项目内的依据文件，如 CONTRIBUTING.md")
-            sub.add_argument("--ttl", type=int, help="有效秒数")
+            sub.add_argument("--ttl", type=int, help="有效秒数。单独指定时不会自动恢复旧值")
+            sub.add_argument("--temporary", action="store_true", help="绑定基础约定，需要 --ttl")
         if action != "history":
             sub.add_argument("--operation-id", help="同一命令重试时沿用的唯一请求编号")
             sub.add_argument("--expect", type=int, required=True, help="当前版本，首次创建填 0")
@@ -210,9 +254,23 @@ def main() -> None:
                 expected=args.expect,
                 evidence=args.evidence,
                 ttl=args.ttl,
+                temporary=args.temporary,
                 operation_id=args.operation_id,
             )
             print(f"{args.key} v{rev}")
+        elif args.action == "explain":
+            result = store.explain(args.key, revision=args.revision)
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                _show_explanation(result)
+            if result["state"] in {"deleted", "missing"}:
+                raise SystemExit(1)
+        elif args.action == "restore":
+            rev = store.restore(
+                args.key, expected=args.expect, base=args.base, operation_id=args.operation_id
+            )
+            print(f"{args.key} v{rev} · 恢复回执，当前状态请用 get 核对，交接需单独确认")
         elif args.action == "get":
             entry = store.lookup(args.key)
             print(json.dumps(entry, ensure_ascii=False))

@@ -4,6 +4,11 @@ This file tracks the Python port against the existing Java and TypeScript implem
 
 ## RepoRelay extension
 
+RepoRelay v0.3.0 adds [explicit temporary overrides and read-only explanations](时效与历史解释.md).
+`remember --temporary` binds a valid base revision. After expiry, `restore` requires an explicit
+decision and revalidates the original evidence and absolute deadline inside a new write transaction.
+A restored version requires fresh handoff confirmation. No history is pushed into current prompts.
+
 RepoRelay v0.2.0 adds [version-bound handoffs](交接与来源版本.md) to its separate CLI.
 `compose`, `handoff`, and `retire` operate on explicit source revisions in one scope.
 Search remains independent. This feature does not execute commands or change the upstream agent.
