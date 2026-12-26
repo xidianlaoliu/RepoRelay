@@ -5,19 +5,21 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Literal
 
-from . import lifecycle
-from .graph_types import MAX_SOURCES
+from . import graph
+from .assembly import expired, materialize, serialize
+from .graph_types import MAX_SOURCES, Edge, GraphError, Reason
 from .scope import canonical
-from .store import Conflict, Ledger, _serialize
+from .store import Conflict, Ledger
 
 _NAME = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 
 
-def _normalize(ledger: Ledger, sources: dict[str, int]) -> dict[str, int]:
-    if not isinstance(sources, dict) or not 2 <= len(sources) <= MAX_SOURCES:
-        raise ValueError(f"交接需要 2 到 {MAX_SOURCES} 个不同来源")
+def _normalize(ledger: Ledger, sources: dict[str, int], *, minimum: int = 2) -> dict[str, int]:
+    if not isinstance(sources, dict) or not minimum <= len(sources) <= MAX_SOURCES:
+        raise ValueError(f"交接需要 {minimum} 到 {MAX_SOURCES} 个不同来源")
     refs = {}
     for raw, rev in sources.items():
         if not isinstance(raw, str) or not _NAME.fullmatch(raw):
@@ -25,7 +27,7 @@ def _normalize(ledger: Ledger, sources: dict[str, int]) -> dict[str, int]:
         key = canonical(raw, ledger.environment)
         if key in refs:
             raise ValueError("来源重复，别名和规范键指向同一约定")
-        if type(rev) is not int or rev < 1:
+        if type(rev) is not int or not 1 <= rev < 2**63:
             raise ValueError("每条来源都需要明确的正整数版本号")
         refs[key] = rev
     return refs
@@ -37,41 +39,79 @@ def _binding(conn: sqlite3.Connection, ledger: Ledger, name: str) -> sqlite3.Row
     if not isinstance(name, str) or not _NAME.fullmatch(name):
         raise ValueError("交接名请用小写英文开头，最多 64 字符")
     return conn.execute(
-        "SELECT revision, refs FROM handoffs WHERE scope=? AND name=?",
+        "SELECT * FROM handoffs WHERE scope=? AND name=?",
         (ledger.scope, name),
     ).fetchone()
 
 
-def _materialize(
-    conn: sqlite3.Connection, ledger: Ledger, refs: dict[str, int]
-) -> tuple[list[dict], dict[str, str]]:
-    """每个键都取当前头版本，不按历史版本回捞。与交接定义共用一个事务。"""
-    records = []
-    reasons = {}
-    for key, revision in refs.items():
-        row = lifecycle.revision(conn, ledger.scope, key)
-        state = ledger._status(row) if row else "missing"
-        if state != "current":
-            reasons[key] = state
-        elif row["rev"] != revision:
-            reasons[key] = "version_changed"
-        else:
-            records.append(
-                {
-                    "key": key,
-                    "version": revision,
-                    "value": row["value"],
-                    "source": row["evidence"] or "manual",
-                    "environment": ledger.environment,
-                    **({"expires_at": row["expires"]} if row["expires"] is not None else {}),
-                }
-            )
-    return ([] if reasons else records), reasons
+@dataclass(frozen=True)
+class Plan:
+    """本机审核视图。失败时只给固定原因，不导出半个候选包。"""
+
+    status: Literal["ready", "blocked"]
+    reason: str = ""
+    references: dict[str, int] = field(default_factory=dict)
+    requirements: tuple[Edge, ...] = ()
+    records: list[dict] = field(default_factory=list)
+    graph_digest: str = ""
+    chars: int = 0
 
 
-def _save(ledger: Ledger, name: str, refs: dict[str, int] | None, expected: int) -> int:
-    if type(expected) is not int or expected < 0:
-        raise ValueError("交接预期版本必须是非负整数")
+def _check_budget(budget: int) -> None:
+    if type(budget) is not int or not 1 <= budget <= 6000:
+        raise ValueError("交接预算须为 1–6000 字符")
+
+
+def _read_records(
+    conn: sqlite3.Connection, ledger: Ledger, refs: dict[str, int], budget: int
+) -> tuple[list[dict], dict[str, str], int]:
+    records, reasons = materialize(conn, ledger, refs)
+    size = len("\n".join(map(serialize, records)))
+    if size > budget:
+        reasons["$group"] = "budget"
+    reasons.update(expired(records, ledger.clock()))
+    return ([] if reasons else records), reasons, size
+
+
+def plan(ledger: Ledger, sources: dict[str, int], *, budget: int = 1200) -> Plan:
+    """可由一个起点展开。只有显式 compose 才会创建交接。"""
+    if ledger.environment is None:
+        raise ValueError("预览交接需要显式环境")
+    _check_budget(budget)
+    roots = _normalize(ledger, sources, minimum=1)
+    with ledger.connection() as conn:
+        conn.execute("BEGIN")
+        try:
+            group = graph.expand(conn, ledger.scope, roots)
+        except GraphError as exc:
+            return Plan("blocked", reason=exc.reason.value)
+        refs = dict(group.refs)
+        records, reasons, size = _read_records(conn, ledger, refs, budget)
+        if reasons:
+            return Plan("blocked", reason=next(iter(reasons.values())))
+        return Plan(
+            "ready",
+            references=refs,
+            requirements=group.requirements,
+            records=records,
+            graph_digest=group.digest,
+            chars=size,
+        )
+
+
+def _check_graph(
+    conn: sqlite3.Connection, ledger: Ledger, refs: dict[str, int], digest: str
+) -> None:
+    group = graph.expand(conn, ledger.scope, refs, authorized_only=True)
+    if group.digest != digest:
+        raise GraphError(Reason.DRIFT)
+
+
+def _save(
+    ledger: Ledger, name: str, refs: dict[str, int] | None, expected: int, digest: str = ""
+) -> int:
+    if type(expected) is not int or not 0 <= expected < 2**63 - 1:
+        raise ValueError("交接预期版本必须是有效的非负整数")
     with ledger.connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
         current = _binding(conn, ledger, name)
@@ -83,24 +123,36 @@ def _save(ledger: Ledger, name: str, refs: dict[str, int] | None, expected: int)
                 raise ValueError("无可撤销的交接")
             encoded = None
         else:
-            _, reasons = _materialize(conn, ledger, refs)
+            _check_graph(conn, ledger, refs, digest)
+            records, reasons = materialize(conn, ledger, refs)
+            reasons.update(expired(records, ledger.clock()))
             if reasons:
                 raise Conflict("无法确认来源：" + json.dumps(reasons, ensure_ascii=False))
             encoded = json.dumps(refs, sort_keys=True)
-            if current and current["refs"] == encoded:
+            if current and current["refs"] == encoded and current["graph_digest"] == digest:
                 return revision
         conn.execute(
-            """INSERT INTO handoffs(scope,name,revision,refs) VALUES (?,?,?,?)
+            """INSERT INTO handoffs(scope,name,revision,refs,graph_digest) VALUES (?,?,?,?,?)
                ON CONFLICT(scope,name) DO UPDATE SET
-               revision=excluded.revision, refs=excluded.refs""",
-            (ledger.scope, name, revision + 1, encoded),
+               revision=excluded.revision, refs=excluded.refs,
+               graph_digest=excluded.graph_digest""",
+            (ledger.scope, name, revision + 1, encoded, digest),
         )
         return revision + 1
 
 
-def compose(ledger: Ledger, name: str, sources: dict[str, int], *, expected: int) -> int:
-    """确认用户明确指定的来源版本。并发更新任一来源时拒绝旧确认。"""
-    return _save(ledger, name, _normalize(ledger, sources), expected)
+def compose(
+    ledger: Ledger,
+    name: str,
+    sources: dict[str, int],
+    *,
+    expected: int,
+    graph_digest: str | None = None,
+) -> int:
+    """人明确列齐键与版本，存在依赖时必须确认 plan 的关系摘要。"""
+    if graph_digest is not None and not isinstance(graph_digest, str):
+        raise ValueError("依赖摘要须为字符串")
+    return _save(ledger, name, _normalize(ledger, sources), expected, graph_digest or "")
 
 
 def retire(ledger: Ledger, name: str, *, expected: int) -> int:
@@ -134,8 +186,7 @@ def resolve_in_snapshot(
         type(expected_revision) is not int or not 1 <= expected_revision < 2**63
     ):
         raise ValueError("指定的交接版本须为正整数")
-    if type(budget) is not int or not 1 <= budget <= 6000:
-        raise ValueError("交接预算须为 1–6000 字符")
+    _check_budget(budget)
     current = _binding(conn, ledger, name)
     result = {
         "name": name,
@@ -154,15 +205,13 @@ def resolve_in_snapshot(
         return result
     refs = _normalize(ledger, json.loads(current["refs"]))
     result["references"] = refs
-    records, reasons = _materialize(conn, ledger, refs)
-    size = len("\n".join(map(_serialize, records)))
-    if size > budget:
-        reasons["$group"] = "budget"
-    # 文件核对和序列化都需要时间，第一条记录可能在检查最后一条时到期。
-    now = ledger.clock()
-    for record in records:
-        if record.get("expires_at", float("inf")) <= now:
-            reasons[record["key"]] = "expired"
+    digest = dict(current).get("graph_digest", "")
+    try:
+        _check_graph(conn, ledger, refs, digest)
+    except GraphError as exc:
+        result.update(status="blocked", reasons={"$group": exc.reason.value})
+        return result
+    records, reasons, _ = _read_records(conn, ledger, refs, budget)
     if reasons:
         result.update(status="blocked", reasons=reasons)
     else:

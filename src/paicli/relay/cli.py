@@ -13,9 +13,12 @@ from tempfile import TemporaryDirectory
 
 from paicli.memory import MemoryManager
 
+from . import relations
 from .answer import LocalReader, select_result
+from .assembly import verify_independent
 from .extract import propose
-from .handoff import compose, resolve, retire
+from .graph_types import GraphError, Kind
+from .handoff import Binding, compose, plan, resolve, retire
 from .scope import ENVIRONMENTS
 from .store import Brief, Ledger
 
@@ -25,6 +28,8 @@ def show(brief: Brief) -> None:
         print("没有足够的当前证据，请核对项目约定。")
     for item in brief.records:
         print(f"[{item['key']} v{item['version']} · {item['source']}] {item['value']}")
+        if "required_by" in item:
+            print("  必须随以下约定提供", ", ".join(item["required_by"]))
     for key, reason in brief.excluded.items():
         print(f"  跳过 {key} · {reason}")
 
@@ -149,10 +154,23 @@ def main() -> None:
     actions = parser.add_subparsers(dest="action", required=True)
     demo_parser = actions.add_parser("demo", help="在临时目录离线演示")
     demo_parser.add_argument("--handoff", action="store_true", help="演示命令与约束的联动失效")
+    for action, help_text in (("link", "按版本确认关系"), ("unlink", "撤销关系并保留边版本")):
+        sub = actions.add_parser(action, help=help_text, allow_abbrev=False)
+        sub.add_argument("kind", choices=list(Kind))
+        endpoint = "键@事实版本" if action == "link" else "键"
+        sub.add_argument("source", help="起点" + endpoint)
+        sub.add_argument("target", help="终点" + endpoint)
+        sub.add_argument("--expect", type=int, required=True, help="边版本，首次登记填 0")
+    actions.add_parser("links", help="查看本分区的关系和边版本，含已撤销的关系")
+    sub = actions.add_parser("plan", help="在本机查看交接需要的全部版本和依赖摘要")
+    sub.add_argument("--source", action="append", required=True, help="起点键@版本，可指定多个起点")
+    sub.add_argument("--budget", type=int, default=1200)
+    sub.add_argument("--json", action="store_true")
     sub = actions.add_parser("compose", help="绑定同一环境下的多个来源版本")
     sub.add_argument("name")
     sub.add_argument("--source", action="append", required=True, help="键@版本，重复提供 2–16 次")
     sub.add_argument("--expect", type=int, required=True, help="交接版本，首次填 0")
+    sub.add_argument("--graph-digest", help="存在必需关系时，请核对并填写 plan 返回的摘要")
     sub = actions.add_parser("handoff", help="按名字读取整组交接，失效时不展示任何正文")
     sub.add_argument("name")
     sub.add_argument("--budget", type=int, default=1200)
@@ -244,12 +262,12 @@ def main() -> None:
             args.project,
             args.profile,
             environment=args.env,
-            read_only=args.action in {"serve", "discover"}
+            read_only=args.action in {"serve", "discover", "links", "plan"}
             or (args.action == "handoff" and args.revision is not None)
             or (args.action == "ask" and not (args.openai and args.session is not None)),
         )
         if args.action == "serve":
-            from .bridge import Binding, serve
+            from .bridge import serve
 
             asyncio.run(serve(store, Binding.parse(args.handoff, args.budget)))
         elif args.action == "discover":
@@ -260,8 +278,18 @@ def main() -> None:
             from .focus import clear
 
             print(f"已清空会话引用，当前版本 v{clear(store, args.session).revision}")
+        elif args.action in {"link", "unlink", "links"}:
+            _relations(store, args)
+        elif args.action == "plan":
+            _plan(store, args)
         elif args.action == "compose":
-            rev = compose(store, args.name, _refs(args.source), expected=args.expect)
+            rev = compose(
+                store,
+                args.name,
+                _refs(args.source),
+                expected=args.expect,
+                graph_digest=args.graph_digest,
+            )
             print(f"{args.name} v{rev} 已确认")
         elif args.action == "retire":
             rev = retire(store, args.name, expected=args.expect)
@@ -337,11 +365,12 @@ def main() -> None:
             )
             result = asdict(brief)
             if args.mlx:
+                if any("required_by" in row for row in brief.records):
+                    raise ValueError("单条选择会丢失依赖。请去掉 --mlx 或使用已确认交接和 ask")
                 reader = LocalReader(args.mlx) if brief.records else None
                 result_choice = asyncio.run(select_result(reader, args.question, brief, store.root))
                 chosen = result_choice.record
-                if any(not store.current(r["key"], r["version"]) for r in brief.records):
-                    raise ValueError("推理期间依据已变化，请重新查询")
+                verify_independent(store, brief.records)
                 result["selected"] = chosen
                 result["selection_status"] = result_choice.status
             if args.json:
@@ -353,8 +382,56 @@ def main() -> None:
                 show(brief)
                 if not brief.records and args.env == "shared":
                     print("当前仅查询 shared。环境专属约定请在子命令前指定 --env。")
+    except GraphError as exc:
+        parser.error(f"{exc.reason.value} · {_HINTS[exc.reason.value]}")
     except (ValueError, sqlite3.Error, OSError, ImportError, RuntimeError) as exc:
         parser.error(str(exc))
+
+
+def _relations(store: Ledger, args: argparse.Namespace) -> None:
+    if args.action == "links":
+        print(json.dumps([asdict(edge) for edge in relations.edges(store)], indent=2))
+        return
+    if args.action == "link":
+        refs = _refs([args.source, args.target])
+        (source, start), (target, end) = refs.items()
+        edge = relations.link(
+            store,
+            Kind(args.kind),
+            source,
+            target,
+            source_rev=start,
+            target_rev=end,
+            expected=args.expect,
+        )
+    else:
+        edge = relations.unlink(
+            store, Kind(args.kind), args.source, args.target, expected=args.expect
+        )
+    print(json.dumps(asdict(edge)))
+
+
+def _plan(store: Ledger, args: argparse.Namespace) -> None:
+    preview = plan(store, _refs(args.source), budget=args.budget)
+    if args.json:
+        print(json.dumps(asdict(preview), ensure_ascii=False, indent=2))
+    elif preview.status == "ready":
+        print(f"本机预览 · {preview.chars} 字符 · 尚未授权")
+        for row in preview.records:
+            print(f"  {row['key']}@{row['version']} · {row['source']} · {row['value']}")
+        for edge in preview.requirements:
+            print(f"  {edge.source} → {edge.target} · requires v{edge.revision}")
+        if len(preview.references) < 2:
+            print("交接至少需要两个来源，可在 plan 中再指定一个 --source。")
+        else:
+            print("确认时请逐条核对以下版本")
+            print(" ".join(f"--source {k}@{v}" for k, v in preview.references.items()))
+            if preview.graph_digest:
+                print(f"--graph-digest {preview.graph_digest}")
+    else:
+        print("blocked", preview.reason, _HINTS.get(preview.reason, "请检查来源和预算。"))
+    if preview.status == "blocked":
+        raise SystemExit(1)
 
 
 def _ask(store: Ledger, args: argparse.Namespace) -> None:
@@ -402,6 +479,12 @@ def _ask(store: Ledger, args: argparse.Namespace) -> None:
 
 
 _HINTS = {
+    "dependency_required": "请用 plan 核对完整依赖，再决定是否重新确认交接。",
+    "dependency_changed": "依赖版本不一致。请核对 links 和当前事实版本。",
+    "dependency_conflict": "材料包含互斥约定。请分开核对，不要合并使用。",
+    "dependency_cycle": "依赖成环。请用 links 检查方向。",
+    "dependency_limit": "完整依赖超过 16 项。请重新审视关系边界。",
+    "graph_changed": "依赖摘要缺失或已变化。请重新 plan，核对后再确认。",
     "shared_evidence": "有子问只引用了其他问题的依据。请按版本查看原文，或补充独立材料。",
     "invalid_split": "模型未完整保留原文。请手工分行或使用原问题。",
     "missing_evidence": "请核对缺项，使用 discover 查找其他候选，人工确认后再指定版本。",

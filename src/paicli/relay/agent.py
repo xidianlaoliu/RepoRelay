@@ -9,7 +9,8 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from . import focus
+from . import focus, graph
+from .graph_types import Reason
 from .handoff import Binding, blocked_reason, resolve_in_snapshot
 from .questions import coverage_report, parse_parts
 from .store import Ledger, _serialize
@@ -57,6 +58,10 @@ def _snapshot(conn: sqlite3.Connection, ledger: Ledger, pins: dict[str, Binding]
         if group["status"] != "ready":
             raise Blocked(blocked_reason(group))
         groups[label] = {r["key"]: r for r in group["records"]}
+    # 每组单独有效也可能互相排斥。目录尚未发出时就要核对整份授权。
+    keys = {key for records in groups.values() for key in records}
+    if len(groups) > 1 and graph.has_conflict(conn, ledger.scope, keys):
+        raise Blocked(Reason.CONFLICT.value)
     # 文件核对也消耗时间。最后统一检查一次，防止第一条在检查末条时过期。
     now = ledger.clock()
     if any(r.get("expires_at", float("inf")) <= now for g in groups.values() for r in g.values()):

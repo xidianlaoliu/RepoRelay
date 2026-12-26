@@ -9,33 +9,21 @@ import sqlite3
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 
 from . import lifecycle
+from .assembly import Brief, assemble_brief, serialize
 from .extract import evidence_digest, reviewed_field
 from .graph_types import graph_available
 from .retrieval import rank
 from .scope import ENVIRONMENTS, canonical
 
+# 保留早期 CLI、MCP 和评测脚本使用的导入路径。
+_serialize = serialize
+
 
 class Conflict(ValueError):
     """当前版本与用户读到的版本不同。"""
-
-
-@dataclass(frozen=True)
-class Brief:
-    records: list[dict]
-    excluded: dict[str, str]
-    payload: str
-
-
-def _serialize(row: dict) -> str:
-    return (
-        json.dumps(row, ensure_ascii=False, separators=(",", ":"))
-        .replace("<", r"\u003c")
-        .replace(">", r"\u003e")
-    )
 
 
 class Ledger:
@@ -368,7 +356,13 @@ class Ledger:
     def brief(
         self, query: str, *, budget: int = 1200, limit: int = 4, model_dir: Path | None = None
     ) -> Brief:
-        if not query.strip() or not 1 <= budget <= 6000 or not 1 <= limit <= 20:
+        if (
+            not query.strip()
+            or type(budget) is not int
+            or not 1 <= budget <= 6000
+            or type(limit) is not int
+            or not 1 <= limit <= 20
+        ):
             raise ValueError("问题不能为空，预算 1–6000 字符，条目 1–20")
         heads = self._heads()
         excluded = {}
@@ -381,44 +375,16 @@ class Ledger:
                 documents[key] = f"{key} {row['value']}"
         hits = rank(query, documents, model_dir=model_dir) if documents else []
         # 向量检索可能较慢，不能把计算前的旧快照直接塞回 Prompt。
-        latest = self._heads()
-        records: list[dict] = []
-        lines: list[str] = []
-        for hit in hits:
-            key = hit.key
-            row = heads[key]
-            if key not in latest or latest[key]["rev"] != row["rev"]:
-                excluded[key] = "version_changed"
-                continue
-            state = self._status(row)
-            if state != "current":
-                excluded[key] = state
-                continue
-            item = {
-                "key": key,
-                "version": row["rev"],
-                "value": row["value"],
-                "source": row["evidence"] or "manual",
-            }
-            if row["expires"] is not None:
-                item["expires_at"] = row["expires"]
-            if self.environment is not None:
-                item["environment"] = self.environment
-            text = _serialize(item)
-            if len(records) >= limit:
-                excluded[key] = "top_k"
-            elif len("\n".join([*lines, text])) > budget:
-                excluded[key] = "budget"
-            else:
-                lines.append(text)
-                records.append(
-                    {
-                        **item,
-                        "lexical_rank": hit.lexical_rank,
-                        "semantic_rank": hit.semantic_rank,
-                        "score": round(hit.score, 6),
-                    }
-                )
-        for k in documents.keys() - {h.key for h in hits}:
-            excluded[k] = "no_match"
-        return Brief(records, excluded, "\n".join(lines))
+        for key in documents.keys() - {hit.key for hit in hits}:
+            excluded[key] = "no_match"
+        with self.connection() as conn:
+            conn.execute("BEGIN")
+            return assemble_brief(
+                conn,
+                self,
+                hits,
+                {key: heads[key]["rev"] for key in documents},
+                excluded,
+                budget=budget,
+                limit=limit,
+            )

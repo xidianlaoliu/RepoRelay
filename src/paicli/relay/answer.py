@@ -65,6 +65,8 @@ class Selection:
 async def select_result(reader, question: str, brief: Brief, project: Path) -> Selection:
     if not brief.records:
         return Selection("no_candidates")
+    if any("required_by" in record for record in brief.records):
+        return Selection("group_required")
     config = PaiCliConfig()
     config.features.skill = False
     config.llm.max_tokens = 64
