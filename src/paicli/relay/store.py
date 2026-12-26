@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import lifecycle
 from .extract import evidence_digest, reviewed_field
+from .graph_types import graph_available
 from .retrieval import rank
 from .scope import ENVIRONMENTS, canonical
 
@@ -65,6 +66,8 @@ class Ledger:
             return
         db.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self.connection() as c:
+            # 同一写事务完成旧账本迁移，避免两个进程同时判断缺列。
+            c.execute("BEGIN IMMEDIATE")
             c.execute("""CREATE TABLE IF NOT EXISTS decisions(
               scope TEXT NOT NULL, name TEXT NOT NULL, rev INTEGER NOT NULL,
               value TEXT, evidence TEXT, digest TEXT, created REAL NOT NULL, expires REAL,
@@ -80,6 +83,21 @@ class Ledger:
               refs TEXT, PRIMARY KEY(scope,name))""")
 
             lifecycle.ensure_links(c)
+            if not graph_available(c):
+                c.execute("ALTER TABLE handoffs ADD COLUMN graph_digest TEXT NOT NULL DEFAULT ''")
+                # 键删除时必须保留依赖约束。不能随 decisions 级联删除，更不能复制正文。
+                c.execute("""CREATE TABLE memory_edges(
+                    scope TEXT NOT NULL,
+                    kind TEXT NOT NULL CHECK(kind IN ('requires','conflicts_with')),
+                    source TEXT NOT NULL, target TEXT NOT NULL,
+                    source_rev INTEGER NOT NULL CHECK(source_rev > 0),
+                    target_rev INTEGER NOT NULL CHECK(target_rev > 0),
+                    revision INTEGER NOT NULL CHECK(revision > 0),
+                    active INTEGER NOT NULL CHECK(active IN (0,1)),
+                    CHECK(source <> target),
+                    CHECK(kind <> 'conflicts_with' OR source < target),
+                    PRIMARY KEY(scope,kind,source,target)
+                )""")
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:

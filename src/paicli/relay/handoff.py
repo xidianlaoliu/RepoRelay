@@ -8,10 +8,10 @@ import sqlite3
 from dataclasses import dataclass
 
 from . import lifecycle
+from .graph_types import MAX_SOURCES
 from .scope import canonical
 from .store import Conflict, Ledger, _serialize
 
-MAX_SOURCES = 16
 _NAME = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
 
 
