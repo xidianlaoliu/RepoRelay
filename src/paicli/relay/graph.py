@@ -26,25 +26,32 @@ def _checked_keys(conn: sqlite3.Connection, keys: Collection[str], limit: int) -
     return result
 
 
-def _conflicts(conn: sqlite3.Connection, scope: str, keys: Collection[str]) -> bool:
+def _conflicts(
+    conn: sqlite3.Connection, scope: str, keys: Collection[str]
+) -> tuple[str, str] | None:
     if len(keys) < 2:
-        return False
+        return None
     marks = ",".join("?" for _ in keys)
     # 禁止关系只保存一次。两端都在集合里即生效，不随事实换版解除。
-    return (
-        conn.execute(
-            f"""SELECT 1 FROM memory_edges WHERE scope=? AND kind=? AND active=1
-            AND source IN ({marks}) AND target IN ({marks}) LIMIT 1""",
-            (scope, Kind.CONFLICTS, *keys, *keys),
-        ).fetchone()
-        is not None
-    )
+    row = conn.execute(
+        f"""SELECT source, target FROM memory_edges WHERE scope=? AND kind=? AND active=1
+            AND source IN ({marks}) AND target IN ({marks}) ORDER BY source, target LIMIT 1""",
+        (scope, Kind.CONFLICTS, *keys, *keys),
+    ).fetchone()
+    return (row["source"], row["target"]) if row else None
+
+
+def first_conflict(
+    conn: sqlite3.Connection, scope: str, keys: Collection[str]
+) -> tuple[str, str] | None:
+    """返回第一个冲突对。只允许本机维护者查看具体端点。"""
+    unique = _checked_keys(conn, keys, 4 * MAX_SOURCES)
+    return _conflicts(conn, scope, unique) if graph_available(conn) else None
 
 
 def has_conflict(conn: sqlite3.Connection, scope: str, keys: Collection[str]) -> bool:
     """复核至多四组交接的并集，包括跨组冲突。"""
-    unique = _checked_keys(conn, keys, 4 * MAX_SOURCES)
-    return graph_available(conn) and _conflicts(conn, scope, unique)
+    return first_conflict(conn, scope, keys) is not None
 
 
 def expand(

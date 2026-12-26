@@ -162,6 +162,9 @@ def main() -> None:
         sub.add_argument("target", help="终点" + endpoint)
         sub.add_argument("--expect", type=int, required=True, help="边版本，首次登记填 0")
     actions.add_parser("links", help="查看本分区的关系和边版本，含已撤销的关系")
+    sub = actions.add_parser("diagnose", help="本机定位交接阻塞点，不输出正文或修改授权")
+    sub.add_argument("--handoff", action="append", required=True, help="名称@版本，最多 4 组")
+    sub.add_argument("--json", action="store_true")
     sub = actions.add_parser("plan", help="在本机查看交接需要的全部版本和依赖摘要")
     sub.add_argument("--source", action="append", required=True, help="起点键@版本，可指定多个起点")
     sub.add_argument("--budget", type=int, default=1200)
@@ -262,7 +265,7 @@ def main() -> None:
             args.project,
             args.profile,
             environment=args.env,
-            read_only=args.action in {"serve", "discover", "links", "plan"}
+            read_only=args.action in {"serve", "discover", "links", "plan", "diagnose"}
             or (args.action == "handoff" and args.revision is not None)
             or (args.action == "ask" and not (args.openai and args.session is not None)),
         )
@@ -282,6 +285,8 @@ def main() -> None:
             _relations(store, args)
         elif args.action == "plan":
             _plan(store, args)
+        elif args.action == "diagnose":
+            _diagnose(store, args)
         elif args.action == "compose":
             rev = compose(
                 store,
@@ -433,6 +438,26 @@ def _plan(store: Ledger, args: argparse.Namespace) -> None:
     else:
         print("blocked", preview.reason, _HINTS.get(preview.reason, "请检查来源和预算。"))
     if preview.status == "blocked":
+        raise SystemExit(1)
+
+
+def _diagnose(store: Ledger, args: argparse.Namespace) -> None:
+    from .review import diagnose
+
+    issue = diagnose(store, args.handoff)
+    if args.json:
+        result = {"status": "blocked", **asdict(issue)} if issue else {"status": "ready"}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    elif issue:
+        print("blocked", issue.reason, "·", ", ".join(issue.bindings))
+        if issue.keys:
+            print("相关键", ", ".join(issue.keys))
+        print(_HINTS.get(issue.reason, "请用 handoff 核对交接修订和来源。"))
+        if issue.preview:
+            print("同一项目、身份和环境下仅预览", " ".join(issue.preview))
+    else:
+        print("ready · 交接与关系当前有效。未检查具体问题、会话或外发预算。")
+    if issue:
         raise SystemExit(1)
 
 

@@ -9,10 +9,10 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from . import focus, graph
-from .graph_types import Reason
-from .handoff import Binding, blocked_reason, resolve_in_snapshot
+from . import focus
+from .handoff import Binding
 from .questions import coverage_report, parse_parts
+from .review import Issue, check_groups, parse_bindings
 from .store import Ledger, _serialize
 
 ABSTAIN = ("insufficient", "ambiguous", "out_of_scope")
@@ -50,23 +50,10 @@ class Blocked(Exception):
 
 
 def _snapshot(conn: sqlite3.Connection, ledger: Ledger, pins: dict[str, Binding]) -> dict:
-    groups = {}
-    for label, pin in pins.items():
-        group = resolve_in_snapshot(
-            conn, ledger, pin.name, expected_revision=pin.revision, budget=pin.budget
-        )
-        if group["status"] != "ready":
-            raise Blocked(blocked_reason(group))
-        groups[label] = {r["key"]: r for r in group["records"]}
-    # 每组单独有效也可能互相排斥。目录尚未发出时就要核对整份授权。
-    keys = {key for records in groups.values() for key in records}
-    if len(groups) > 1 and graph.has_conflict(conn, ledger.scope, keys):
-        raise Blocked(Reason.CONFLICT.value)
-    # 文件核对也消耗时间。最后统一检查一次，防止第一条在检查末条时过期。
-    now = ledger.clock()
-    if any(r.get("expires_at", float("inf")) <= now for g in groups.values() for r in g.values()):
-        raise Blocked("expired")
-    return groups
+    result = check_groups(conn, ledger, pins)
+    if isinstance(result, Issue):
+        raise Blocked(result.reason)
+    return result
 
 
 def _turn(
@@ -135,11 +122,7 @@ async def ask(
     decide: Callable[[Turn], Awaitable[Decision]] | None = None,
 ) -> dict:
     """不传 decide 只预览。所有指定组都要有效，模型每步至多新增一组。"""
-    if not 1 <= len(handoffs) <= 4:
-        raise ValueError("请提供 1 到 4 份交接")
-    pins = {label: Binding.parse(label, 6000) for label in handoffs}
-    if len({p.name for p in pins.values()}) != len(handoffs):
-        raise ValueError("请勿重复指定同一交接")
+    pins = parse_bindings(handoffs)
     if not question.strip() or len(question) > 2000 or not question.isprintable():
         raise ValueError("请提供 1 到 2000 个可打印字符的问题")
     if type(budget) is not int or not 256 <= budget <= 6000:
