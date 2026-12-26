@@ -106,6 +106,19 @@ def test_same_keys_need_new_approval_only_when_local_edges_change(book):
         confirm(book, expected=2)
 
 
+def test_never_issue_an_unreadable_revision_even_with_a_valid_edge_digest(book):
+    require(book)
+    assert confirm(book) == 1
+    preview = handoff.plan(book, {A: 1})
+    # 转义后的 JSON 才是交付的正文。一个字符需六个字符表示。
+    book.write(C, "<" * 1001, expected=1)
+    too_large = {**PINS, C: 2}
+    assert handoff.plan(book, too_large, budget=6000).reason == "budget"
+    with pytest.raises(Conflict, match="budget"):
+        handoff.compose(book, "tests", too_large, expected=1, graph_digest=preview.graph_digest)
+    assert handoff.resolve(book, "tests", expected_revision=1)["status"] == "ready"
+
+
 @pytest.mark.parametrize("change", ["expiry", "evidence", "update", "forget", "recreate"])
 def test_unavailable_condition_stops_every_delivery_path(book, change):
     require(book)
@@ -207,3 +220,37 @@ def test_cli_preview_approval_and_retirement_use_explicit_edge_versions(book, mo
     assert "单条选择" in command("brief", "offline", "--mlx", "unused", code=2).err
     assert not json.loads(command("unlink", "requires", A, B, "--expect", "1").out)["active"]
     assert not json.loads(command("handoff", "tests", "--json", code=1).out)["records"]
+
+
+def test_local_model_loading_cannot_skip_new_dependency(book, monkeypatch, capsys):
+    from paicli.relay import cli
+
+    def load(_):
+        require(book, A, C)
+
+    async def unexpected(*_):
+        pytest.fail("加载模型期间发生变更，不应将旧的单条候选送入模型")
+
+    monkeypatch.setenv("HOME", str(book.root))
+    monkeypatch.setattr(cli, "LocalReader", load)
+    monkeypatch.setattr(cli, "select_result", unexpected)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "reporelay",
+            "--project",
+            str(book.root),
+            "--profile",
+            "dev",
+            "--env",
+            "ci",
+            "brief",
+            "offline",
+            "--mlx",
+            "unused",
+        ],
+    )
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2 and "dependency_required" in capsys.readouterr().err

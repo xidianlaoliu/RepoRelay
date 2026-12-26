@@ -62,6 +62,15 @@ def test_conflicting_union_stops_before_first_request(book):
     assert result["trace"] == []
 
 
+def test_changed_policy_takes_precedence_over_model_abstention(book):
+    async def abstain(turn):
+        link(book, Kind.REQUIRES, "test.command", PRIVATE)
+        return Decision("abstain", {"reason": "insufficient"})
+
+    result = asyncio.run(ask(book, "CI?", PINS, decide=abstain))
+    assert_blocked(result, Reason.REQUIRED)
+
+
 @pytest.mark.parametrize(
     "kind,target,reason",
     [

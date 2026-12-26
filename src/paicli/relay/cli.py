@@ -368,6 +368,8 @@ def main() -> None:
                 if any("required_by" in row for row in brief.records):
                     raise ValueError("单条选择会丢失依赖。请去掉 --mlx 或使用已确认交接和 ask")
                 reader = LocalReader(args.mlx) if brief.records else None
+                # 加载权重可能比检索耗时更长。发送前和返回后都复核独立性。
+                verify_independent(store, brief.records)
                 result_choice = asyncio.run(select_result(reader, args.question, brief, store.root))
                 chosen = result_choice.record
                 verify_independent(store, brief.records)

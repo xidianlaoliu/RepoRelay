@@ -204,8 +204,6 @@ async def ask(
             event.update(input_tokens=action.input_tokens, output_tokens=action.output_tokens)
             _validate(turn, action)
             event["action"] = action.name
-            if action.name == "abstain":
-                return dict(result, status="abstained", reason=action.arguments["reason"])
             # 网络等待期间不持有事务。最后的复核和会话写回在同一写事务中完成。
             report = {}
             if numbered and action.name == "finish":
@@ -223,6 +221,8 @@ async def ask(
                     raise Blocked("snapshot_changed")
                 if time.monotonic() >= deadline:
                     raise Blocked("deadline")
+                if action.name == "abstain":
+                    return dict(result, status="abstained", reason=action.arguments["reason"])
                 if action.name == "read_handoff":
                     label = action.arguments["binding"]
                     loaded.append(label)

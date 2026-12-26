@@ -124,8 +124,8 @@ def _save(
             encoded = None
         else:
             _check_graph(conn, ledger, refs, digest)
-            records, reasons = materialize(conn, ledger, refs)
-            reasons.update(expired(records, ledger.clock()))
+            # 最宽的交接预算也放不下时，不能签发一个永远无法读取的版本。
+            _, reasons, _ = _read_records(conn, ledger, refs, 6000)
             if reasons:
                 raise Conflict("无法确认来源：" + json.dumps(reasons, ensure_ascii=False))
             encoded = json.dumps(refs, sort_keys=True)
