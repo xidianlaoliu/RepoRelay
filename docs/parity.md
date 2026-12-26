@@ -4,6 +4,12 @@ This file tracks the Python port against the existing Java and TypeScript implem
 
 ## RepoRelay extension
 
+RepoRelay v0.5.0 adds [pinned handoff questions](交接问答.md). By default,
+`reporelay ask` only previews locally. Explicit `--openai` enables a separate
+Responses tool loop, with optional reference-only session state and a final
+source check. It does not enable shell access or modify upstream chat memory.
+`clear-session` advances the session revision to fence delayed writes.
+
 RepoRelay v0.4.0 exposes [one pinned, read-only handoff over MCP stdio](只读交接与MCP.md).
 The operator selects the scope and handoff revision at startup. The single tool takes no arguments.
 It rechecks sources at read time, rejects stale bindings, and never runs the stored commands.

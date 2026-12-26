@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from dataclasses import dataclass
 
 from . import lifecycle
 from .scope import canonical
@@ -111,38 +112,86 @@ def resolve(
     ledger: Ledger, name: str, *, budget: int = 1200, expected_revision: int | None = None
 ) -> dict:
     """只读快照。budget 按和 brief 相同的序列化证据字符计算，不含响应元数据。"""
+    with ledger.connection() as conn:
+        conn.execute("BEGIN")
+        return resolve_in_snapshot(
+            conn, ledger, name, budget=budget, expected_revision=expected_revision
+        )
+
+
+def resolve_in_snapshot(
+    conn: sqlite3.Connection,
+    ledger: Ledger,
+    name: str,
+    *,
+    budget: int,
+    expected_revision: int | None,
+) -> dict:
+    """让多组交接与会话引用共用调用方的事务，避免拼接来自不同时刻的版本。"""
+    if not conn.in_transaction:
+        raise ValueError("交接核对需要同一事务")
     if expected_revision is not None and (
         type(expected_revision) is not int or not 1 <= expected_revision < 2**63
     ):
         raise ValueError("指定的交接版本须为正整数")
     if type(budget) is not int or not 1 <= budget <= 6000:
         raise ValueError("交接预算须为 1–6000 字符")
-    with ledger.connection() as conn:
-        conn.execute("BEGIN")
-        current = _binding(conn, ledger, name)
-        result = {
-            "name": name,
-            "environment": ledger.environment,
-            "revision": current["revision"] if current else 0,
-            "status": "missing",
-            "records": [],
-            "references": {},
-            "reasons": {},
-        }
-        if current is None or current["refs"] is None:
-            return result
-        # 在同一个快照里先核对交接本身。旧授权不能读取新绑定的来源集合。
-        if expected_revision is not None and current["revision"] != expected_revision:
-            result.update(status="blocked", reasons={"$group": "handoff_changed"})
-            return result
-        refs = _normalize(ledger, json.loads(current["refs"]))
-        result["references"] = refs
-        records, reasons = _materialize(conn, ledger, refs)
-        size = len("\n".join(map(_serialize, records)))
-        if size > budget:
-            reasons["$group"] = "budget"
-        if reasons:
-            result.update(status="blocked", reasons=reasons)
-        else:
-            result.update(status="ready", records=records)
+    current = _binding(conn, ledger, name)
+    result = {
+        "name": name,
+        "environment": ledger.environment,
+        "revision": current["revision"] if current else 0,
+        "status": "missing",
+        "records": [],
+        "references": {},
+        "reasons": {},
+    }
+    if current is None or current["refs"] is None:
         return result
+    # 在同一个快照里先核对交接本身。旧授权不能读取新绑定的来源集合。
+    if expected_revision is not None and current["revision"] != expected_revision:
+        result.update(status="blocked", reasons={"$group": "handoff_changed"})
+        return result
+    refs = _normalize(ledger, json.loads(current["refs"]))
+    result["references"] = refs
+    records, reasons = _materialize(conn, ledger, refs)
+    size = len("\n".join(map(_serialize, records)))
+    if size > budget:
+        reasons["$group"] = "budget"
+    if reasons:
+        result.update(status="blocked", reasons=reasons)
+    else:
+        result.update(status="ready", records=records)
+    return result
+
+
+@dataclass(frozen=True)
+class Binding:
+    """由启动进程的人设置。工具参数不能改变这三个值。"""
+
+    name: str
+    revision: int
+    budget: int
+
+    def __post_init__(self) -> None:
+        if not _NAME.fullmatch(self.name):
+            raise ValueError("交接名须以英文小写字母开头，最长 64 字符")
+        if type(self.revision) is not int or not 1 <= self.revision < 2**63:
+            raise ValueError("请指定正整数交接版本")
+        if type(self.budget) is not int or not 256 <= self.budget <= 6000:
+            raise ValueError("交接正文预算为 256 到 6000 个字符")
+
+    @classmethod
+    def parse(cls, value: str, budget: int) -> Binding:
+        name, sep, rev = value.rpartition("@")
+        if not sep or not re.fullmatch(r"[1-9][0-9]{0,18}", rev):
+            raise ValueError("请用 --handoff 名称@交接版本，如 tests@2")
+        return cls(name, int(rev), budget)
+
+
+def blocked_reason(result: dict) -> str:
+    """给外部消费者一个原因，隐藏失效组中的键、文件和新绑定。"""
+    reasons = set(result["reasons"].values())
+    if len(reasons) == 1:
+        return reasons.pop()
+    return "missing" if result["status"] == "missing" else "sources_invalid"

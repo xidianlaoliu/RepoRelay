@@ -1,0 +1,189 @@
+{
+  "date_utc": "2026-12-26",
+  "model_requested": "gpt-6-luna",
+  "reasoning_effort": "medium",
+  "source": "SWE-QA-Bench, Benchmark/pytest.jsonl#L34, public question with four curated notes (examples/pytest_handoff.py)",
+  "followup": "刚才那个测试具体断言了什么？",
+  "scope": "One demonstration, not a benchmark. First attempt timed out without usage before normal system proxy support was restored.",
+  "original": {
+    "status": "answered",
+    "records": [
+      {
+        "key": "custom.pytest.parser",
+        "version": 1,
+        "value": "pytest 的 MyOptionParser 继承 argparse.ArgumentParser，初始化时传入 fromfile_prefix_chars=\"@\"，让 argparse 展开以 @ 开头的文件参数。",
+        "source": "parser.md",
+        "environment": "local",
+        "binding": "parser@1",
+        "selected": true
+      },
+      {
+        "key": "custom.pytest.test",
+        "version": 1,
+        "value": "test_parse_from_file 将目录、带 [param0] 的测试节点 ID 和文件路径逐行写入 tests.txt。解析 @文件路径后，断言 file_or_dir 与原列表内容和顺序一致。该测试只验证解析过程。",
+        "source": "test.md",
+        "environment": "local",
+        "binding": "parser@1",
+        "selected": true
+      },
+      {
+        "key": "custom.pytest.motivation",
+        "version": 1,
+        "value": "pytest 的需求 #11871 指出，直接传入大量测试文件和目录会让命令行难以阅读。把长列表放到外部文件后，命令行只需引用该文件。最终发布的语法是 @文件名。",
+        "source": "motivation.md",
+        "environment": "local",
+        "binding": "usage@1",
+        "selected": true
+      },
+      {
+        "key": "custom.pytest.usage",
+        "version": 1,
+        "value": "pytest 8.2 起支持 pytest @tests_to_run.txt，每行一项，可包含测试路径、节点 ID 或选项。可用 pytest --collect-only -q 生成清单，编辑后重复使用。",
+        "source": "usage.md",
+        "environment": "local",
+        "binding": "usage@1",
+        "selected": false
+      }
+    ],
+    "trace": [
+      {
+        "visible_groups": [],
+        "context_chars": 458,
+        "elapsed_ms": 2864,
+        "action": "read_handoff",
+        "input_tokens": 394,
+        "output_tokens": 21,
+        "binding": "parser@1"
+      },
+      {
+        "visible_groups": [
+          "parser@1"
+        ],
+        "context_chars": 744,
+        "elapsed_ms": 1060,
+        "action": "read_handoff",
+        "input_tokens": 539,
+        "output_tokens": 21,
+        "binding": "usage@1"
+      },
+      {
+        "visible_groups": [
+          "parser@1",
+          "usage@1"
+        ],
+        "context_chars": 996,
+        "elapsed_ms": 1696,
+        "action": "finish",
+        "input_tokens": 659,
+        "output_tokens": 42
+      }
+    ],
+    "session_revision": 1,
+    "purpose": "reference_only",
+    "refs": [
+      "parser@1/custom.pytest.parser",
+      "parser@1/custom.pytest.test",
+      "usage@1/custom.pytest.motivation"
+    ],
+    "previous_refs": []
+  },
+  "follow": {
+    "status": "answered",
+    "records": [
+      {
+        "key": "custom.pytest.parser",
+        "version": 1,
+        "value": "pytest 的 MyOptionParser 继承 argparse.ArgumentParser，初始化时传入 fromfile_prefix_chars=\"@\"，让 argparse 展开以 @ 开头的文件参数。",
+        "source": "parser.md",
+        "environment": "local",
+        "binding": "parser@1",
+        "selected": false
+      },
+      {
+        "key": "custom.pytest.test",
+        "version": 1,
+        "value": "test_parse_from_file 将目录、带 [param0] 的测试节点 ID 和文件路径逐行写入 tests.txt。解析 @文件路径后，断言 file_or_dir 与原列表内容和顺序一致。该测试只验证解析过程。",
+        "source": "test.md",
+        "environment": "local",
+        "binding": "parser@1",
+        "selected": true
+      }
+    ],
+    "trace": [
+      {
+        "visible_groups": [],
+        "context_chars": 302,
+        "elapsed_ms": 1646,
+        "action": "read_handoff",
+        "input_tokens": 383,
+        "output_tokens": 21,
+        "binding": "parser@1"
+      },
+      {
+        "visible_groups": [
+          "parser@1"
+        ],
+        "context_chars": 588,
+        "elapsed_ms": 3170,
+        "action": "finish",
+        "input_tokens": 528,
+        "output_tokens": 216
+      }
+    ],
+    "session_revision": 2,
+    "purpose": "reference_only",
+    "refs": [
+      "parser@1/custom.pytest.test"
+    ],
+    "previous_refs": [
+      "parser@1/custom.pytest.parser",
+      "parser@1/custom.pytest.test",
+      "usage@1/custom.pytest.motivation"
+    ]
+  },
+  "preflight_after_edit": {
+    "status": "blocked",
+    "records": [],
+    "trace": [],
+    "reason": "source_changed"
+  },
+  "boundary_note": "After restoring the note, a harness repeated the follow-up with the updated refs. It appended a newline to test.md after the actual finish response, before the host check. Session revision stayed 2.",
+  "boundary": {
+    "status": "blocked",
+    "records": [],
+    "trace": [
+      {
+        "visible_groups": [],
+        "context_chars": 235,
+        "elapsed_ms": 2263,
+        "action": "read_handoff",
+        "input_tokens": 365,
+        "output_tokens": 21,
+        "binding": "parser@1"
+      },
+      {
+        "visible_groups": [
+          "parser@1"
+        ],
+        "context_chars": 521,
+        "elapsed_ms": 2078,
+        "action": "read_handoff",
+        "input_tokens": 510,
+        "output_tokens": 21,
+        "binding": "usage@1"
+      },
+      {
+        "visible_groups": [
+          "parser@1",
+          "usage@1"
+        ],
+        "context_chars": 773,
+        "elapsed_ms": 1610,
+        "action": "finish",
+        "input_tokens": 630,
+        "output_tokens": 71
+      }
+    ],
+    "reason": "source_changed"
+  }
+}

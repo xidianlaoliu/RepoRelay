@@ -140,7 +140,7 @@ def main() -> None:
     )
     parser.add_argument("--project", type=Path, default=Path.cwd(), help="项目根目录")
     parser.add_argument("--profile", default="local", help="本地逻辑分区，不提供账号认证")
-    parser.add_argument("--version", action="version", version="RepoRelay 0.4.1")
+    parser.add_argument("--version", action="version", version="RepoRelay 0.5.0")
     parser.add_argument(
         "--env", choices=ENVIRONMENTS, default="shared", help="独立的约定范围，默认 shared"
     )
@@ -201,6 +201,17 @@ def main() -> None:
     serve_parser.add_argument(
         "--budget", type=int, default=1200, help="工具正文字符数，含外层 JSON"
     )
+    sub = actions.add_parser(
+        "ask", allow_abbrev=False, help="预览交接范围，显式 --openai 才向模型提问"
+    )
+    sub.add_argument("question")
+    sub.add_argument("--handoff", action="append", required=True, help="名称@版本，最多 4 组")
+    sub.add_argument("--session", help="本地会话名，仅保留最近一次成功回答的引用")
+    sub.add_argument("--budget", type=int, default=6000, help="每次动态 JSON 的字符上限")
+    sub.add_argument("--openai", action="store_true", help="发送问题、目录、相关引用与选中组的值")
+    sub.add_argument("--model", default="gpt-6-luna")
+    sub.add_argument("--json", action="store_true")
+    actions.add_parser("clear-session", help="清空引用并使在途写回失效").add_argument("session")
     args = parser.parse_args()
     if args.action == "demo":
         if args.handoff:
@@ -214,12 +225,19 @@ def main() -> None:
             args.project,
             args.profile,
             environment=args.env,
-            read_only=args.action == "serve",
+            read_only=args.action == "serve"
+            or (args.action == "ask" and not (args.openai and args.session is not None)),
         )
         if args.action == "serve":
             from .bridge import Binding, serve
 
             asyncio.run(serve(store, Binding.parse(args.handoff, args.budget)))
+        elif args.action == "ask":
+            _ask(store, args)
+        elif args.action == "clear-session":
+            from .focus import clear
+
+            print(f"已清空会话引用，当前版本 v{clear(store, args.session).revision}")
         elif args.action == "compose":
             rev = compose(store, args.name, _refs(args.source), expected=args.expect)
             print(f"{args.name} v{rev} 已确认")
@@ -315,3 +333,55 @@ def main() -> None:
                     print("当前仅查询 shared。环境专属约定请在子命令前指定 --env。")
     except (ValueError, sqlite3.Error, OSError, ImportError, RuntimeError) as exc:
         parser.error(str(exc))
+
+
+def _ask(store: Ledger, args: argparse.Namespace) -> None:
+    from .agent import ask
+    from .openai_agent import run_openai
+
+    params = (store, args.question, args.handoff)
+    options = dict(session=args.session, budget=args.budget)
+    if args.openai:
+        result = asyncio.run(run_openai(*params, model=args.model, **options))
+    else:
+        result = asyncio.run(ask(*params, **options))
+    status = result["status"]
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    elif status == "preview":
+        print("本地预览 · 未联网，未写入。--openai 会发送问题、下列目录、上次引用和所读组的值。")
+        for name, keys in result["catalog"].items():
+            print(f"  {name} · {', '.join(keys)}")
+        print("  上次引用", ", ".join(result["previous_refs"]) or "无")
+        print(
+            f"  首轮 {result['initial_chars']} 字符，全部加载 {result['all_chars']} 字符，"
+            f"每轮上限 {args.budget}。请先用 handoff 核对允许外发的正文。"
+        )
+    elif status == "answered":
+        print("已核对 · 仅供参考，不执行命令。★ 直接引用，+ 同组条件")
+        for row in sorted(result["records"], key=lambda r: not r["selected"]):
+            print(
+                f"  {'★' if row['selected'] else '+'} {row['value']}"
+                f"  [{row['binding']}/{row['key']} v{row['version']} · {row['source']}]"
+            )
+    else:
+        print(status, result["reason"], "· 本次没有交付任何正文")
+        print(_HINTS.get(result["reason"], "请核对交接、会话和问题范围后重试。"))
+    if status not in {"answered", "preview"}:
+        raise SystemExit(1)
+
+
+_HINTS = {
+    "missing_api_key": "需要从进程环境读取 OPENAI_API_KEY，勿写入项目或命令参数。",
+    "missing_agent_extra": "请先安装可选依赖 uv sync --frozen --extra agent。",
+    "unsafe_sdk_config": "请核对官方地址和密钥，移除自定义请求头和 SDK 日志配置。",
+    "timeout": "模型请求超时，未自动重试。请检查网络和服务状态。",
+    "model_error": "模型调用未完成。请检查网络、模型名、访问权限及额度。",
+    "model_access": "请核对 OpenAI 密钥、模型名和访问权限。",
+    "rate_limit": "请检查 OpenAI 限流及可用额度，本次未自动重试。",
+    "session_out_of_scope": "请核对本次授权，或使用新会话，或 clear-session 清除旧引用。",
+    "session_changed": "会话在推理期间被更新或清空，请重新核对。",
+    "context_budget": "请减少交接范围或提高 --budget，不能截断同组证据。",
+    "source_changed": "来源文件已变化，请核对原文并重新确认交接。",
+    "possible_secret": "可能包含凭据，请检查问题和各组内容。",
+}

@@ -3,42 +3,16 @@
 from __future__ import annotations
 
 import asyncio
-import re
-from dataclasses import dataclass
 from importlib.metadata import version
 
 from mcp import types
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
-from .handoff import resolve
+from .handoff import Binding, blocked_reason, resolve
 from .store import Ledger, _serialize
 
 TOOL = "read_project_handoff"
-
-
-@dataclass(frozen=True)
-class Binding:
-    """由启动进程的人设置。工具参数不能改变这三个值。"""
-
-    name: str
-    revision: int
-    budget: int
-
-    def __post_init__(self) -> None:
-        if not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", self.name):
-            raise ValueError("交接名须以英文小写字母开头，最长 64 字符")
-        if type(self.revision) is not int or not 1 <= self.revision < 2**63:
-            raise ValueError("请指定正整数交接版本")
-        if type(self.budget) is not int or not 256 <= self.budget <= 6000:
-            raise ValueError("MCP 正文预算为 256 到 6000 个字符")
-
-    @classmethod
-    def parse(cls, value: str, budget: int) -> Binding:
-        name, sep, rev = value.rpartition("@")
-        if not sep or not re.fullmatch(r"[1-9][0-9]{0,18}", rev):
-            raise ValueError("请用 --handoff 名称@交接版本，如 tests@2")
-        return cls(name, int(rev), budget)
 
 
 def _result(text: str, *, failed: bool) -> types.CallToolResult:
@@ -56,11 +30,7 @@ def _read(ledger: Ledger, binding: Binding) -> types.CallToolResult:
         ledger, binding.name, budget=binding.budget, expected_revision=binding.revision
     )
     if result["status"] != "ready":
-        # 不把新绑定中的键、路径、原文或数据库异常细节交给旧客户端。
-        reasons = set(result["reasons"].values())
-        if len(reasons) == 1:
-            return _blocked(reasons.pop())
-        return _blocked("missing" if result["status"] == "missing" else "sources_invalid")
+        return _blocked(blocked_reason(result))
     records = result["records"]
     if any(r.get("expires_at", float("inf")) <= ledger.clock() for r in records):
         return _blocked("expired")

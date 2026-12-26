@@ -108,11 +108,11 @@ PaiCLI-Python 从[用户或项目的 MCP 配置](../src/paicli/mcp/config.py#L25
 
 ## 4. 沿源码查一次请求
 
-1. [命令行入口](../src/paicli/relay/cli.py#L199) 接收启动配置。[Binding.parse](../src/paicli/relay/bridge.py#L37) 只接受明确版本，拒绝通配符。预算限定为 256–6000 个字符。
+1. [命令行入口](../src/paicli/relay/cli.py#L199) 接收启动配置。[Binding.parse](../src/paicli/relay/handoff.py#L185) 只接受明确版本，拒绝通配符。预算限定为 256–6000 个字符。
 2. [账本连接](../src/paicli/relay/store.py#L85) 用 SQLite URI 模式 `mode=ro` 并启用 `query_only`。该路径不进行建库和迁移。仅把工具标成 readOnlyHint 无法保证数据库不被写入。
-3. [build_server](../src/paicli/relay/bridge.py#L82) 只列一个工具，声明不接收额外字段。实际处理也检查工具名和空对象。空对象约束独立验证，拒绝时不回显外来键名。
-4. [resolve](../src/paicli/relay/handoff.py#L110) 在同一事务里先校验交接修订，再检查所有来源的头版本、期限和依据指纹。复用已存在的整组校验，不创建一份容易变旧的副本。
-5. [封装正文](../src/paicli/relay/bridge.py#L53) 将整份工具文本序列化为单个 JSON 文本块，标记为 `untrusted-data`、`reference_only`。尖括号转义，避免伪造外层标签。超过预算就拒绝，不能把限制裁掉。该预算按 Python 字符计算，不包含最外层 JSON-RPC 封包，不能当作模型 Token 预算。
+3. [build_server](../src/paicli/relay/bridge.py#L52) 只列一个工具，声明不接收额外字段。实际处理也检查工具名和空对象。空对象约束独立验证，拒绝时不回显外来键名。
+4. [resolve](../src/paicli/relay/handoff.py#L111) 在同一事务里先校验交接修订，再检查所有来源的头版本、期限和依据指纹。复用已存在的整组校验，不创建一份容易变旧的副本。
+5. [封装正文](../src/paicli/relay/bridge.py#L27) 将整份工具文本序列化为单个 JSON 文本块，标记为 `untrusted-data`、`reference_only`。尖括号转义，避免伪造外层标签。超过预算就拒绝，不能把限制裁掉。该预算按 Python 字符计算，不包含最外层 JSON-RPC 封包，不能当作模型 Token 预算。
 
 ## 5. 收到错误时保留哪些信息？
 

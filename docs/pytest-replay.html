@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>一个换行为什么能拦住交付？ · RepoRelay 实测回放</title>
+<style>
+:root{--ink:#172e33;--muted:#52686c;--teal:#007667;--line:#d9e2df;--soft:#e7f5f0;--alert:#ac3f22;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7f5;color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+main,header,footer{width:min(1120px,92%);margin:auto}
+button{font:inherit;background:none;border:0;color:inherit;cursor:pointer;padding:0;touch-action:manipulation}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #de8526;outline-offset:3px}
+code,.num{font: .91em/1.5 var(--mono);font-variant-numeric:tabular-nums}
+a{color:var(--teal);text-underline-offset:4px}
+p,h1,h2,h3{margin:0}
+header,.brand,.bar,.controls,.stat,.label,.cap,.roll{display:flex;align-items:center}
+header,.bar,.stat,.label,.cap,.roll{justify-content:space-between;gap:12px}
+header{min-height:68px;border-bottom:1px solid var(--line)}
+.brand{gap:10px;font-weight:700;font-size:18px;letter-spacing:-.4px}
+.brand svg{width:30px;height:30px}
+.brand small{margin-left:4px;padding-left:14px;border-left:1px solid #bdcfca;font-size:14px;font-weight:500;color:var(--muted)}
+.stamp{font:12px var(--mono);color:var(--muted)}
+h1{font-size:clamp(25px,3vw,36px);line-height:1.35;letter-spacing:-.8px;margin:29px 0 7px}
+.lead{color:var(--muted);font-size:16px}
+#phases{margin:25px 0 17px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid #c7d6d2}
+#phases button{display:flex;align-items:center;justify-content:center;gap:11px;color:var(--muted);font-size:16px;font-weight:650;border-bottom:3px solid transparent;margin-bottom:-1px;padding:14px 0}
+#phases small{font-size:13px;font-weight:400}
+#phases .num{font-size:13px;color:var(--teal)}
+#phases button[aria-pressed=true],#phases button:hover{color:var(--teal);background:var(--soft);border-color:var(--teal)}
+#phases button[aria-pressed=true]{border-radius:9px 9px 0 0}
+.bar{padding:0 0 16px}
+@media(min-height:600px){.bar:not(:has(details[open])){position:sticky;top:0;z-index:2;background:#f5f7f5;padding-top:8px;margin-top:-8px}}
+#question{font-size:17px;font-weight:600;line-height:1.55}
+#question code{font-size:15px;font-weight:600}
+summary{cursor:pointer;color:var(--teal);font-size:13px;width:fit-content}
+details p{color:var(--muted);font-size:14px;margin:6px 0 0;max-width:740px}
+.controls{gap:8px;flex:none}
+.controls .num{font-size:13px;color:var(--muted);margin-right:5px}
+.controls button{height:40px;padding:0 14px;background:#fff;border:1px solid #cbd8d4;border-radius:8px;font-size:14px;font-weight:600}
+#next{background:var(--teal);color:#fff;border-color:var(--teal)}
+.controls button:hover:enabled{box-shadow:0 2px 6px #16564725;filter:brightness(.95)}
+.frame{display:grid;grid-template-columns:307px minmax(0,1fr);border-radius:16px;overflow:hidden;background:white;box-shadow:0 3px 16px #193b3510,0 0 0 1px var(--line)}
+aside{padding:24px 18px;background:#142f33;color:#fff}
+.label{font-weight:600;font-size:14px}
+aside .label{padding:0 7px 16px;color:#b9d5cf}
+aside .label span{color:#9bd6c7;font:12px var(--mono)}
+#steps{display:flex;flex-direction:column;gap:4px}
+#steps button{position:relative;display:flex;align-items:center;gap:13px;padding:10px;border:1px solid transparent;border-radius:9px;text-align:left;color:#cae0db}
+#steps button:not(:last-child):before{content:"";position:absolute;left:22px;top:calc(50% + 15px);width:1px;height:calc(100% - 24px);background:#51736f}
+#steps button[aria-pressed=true]{background:#254f50;border-color:#51847c;color:white}
+#steps button:hover{background:#254f50}
+#steps i{font:13px/24px var(--mono);border:1px solid #60847d;border-radius:50%;width:26px;height:26px;flex:none;text-align:center}
+#steps [aria-pressed=true] i{color:#142f33;background:#9ce4cc;border-color:#9ce4cc}
+#steps b{display:block;font-size:15px;font-weight:600}
+#steps small{display:block;color:#a7c8c0;font:12px/1.6 var(--mono)}
+.usage{border-top:1px solid #416062;margin:20px 6px 0;padding:15px 0 0}
+.stat{font-size:13px;color:#c6ddd9;margin:4px 0}
+.stat strong{font:15px var(--mono);color:#fff}
+.usage p{font-size:12px;color:#a7c8c0;margin-top:10px}
+article{padding:25px 30px 28px;min-width:0}
+.cap{color:var(--teal);font-size:13px;font-weight:650}
+.cap code{font-size:13px}
+h2{font-size:24px;letter-spacing:-.5px;line-height:1.4;margin:7px 0}
+#explain{color:#3b5358;font-size:15px}
+#previous{font-size:13px;color:var(--muted);margin-top:12px}
+#previous code{font-size:13px}
+#directory{margin-top:21px}
+#directory .label{border-bottom:1px solid var(--line);padding-bottom:9px}
+#directory .label span{font-weight:400;color:var(--muted);font-size:13px}
+.group{padding:14px 0;border-bottom:1px solid var(--line)}
+.group:last-child{border-bottom:0;padding-bottom:0}
+h3{font:600 15px/1.4 var(--mono);display:flex;align-items:center;gap:9px}
+h3:before{content:"";width:9px;height:9px;border:1.5px solid #78908c;border-radius:50%}
+.seen h3:before{background:var(--teal);border-color:var(--teal)}
+h3 span{font:400 13px/1.4 -apple-system,"PingFang SC",sans-serif;color:var(--muted)}
+.keys{font:13px/1.7 var(--mono);margin:6px 0 0 19px;color:var(--muted);display:flex;gap:0 18px;flex-wrap:wrap}
+.note{margin:13px 0 0 19px}
+.note code{color:var(--teal);font-size:13px}
+.note p{font-size:14px;line-height:1.72;margin-top:3px}
+.note span{display:inline-block;color:var(--teal);background:var(--soft);font-size:12px;padding:1px 7px;border-radius:4px;margin-right:8px}
+.note .extra{color:#765318;background:#faf0da}
+#outcome{border-left:3px solid var(--teal);background:var(--soft);padding:13px 16px;margin-top:17px;font-size:14px}
+.blocked #outcome{border-color:var(--alert);background:#fff1e9;color:#85331e}
+.blocked .cap{color:var(--alert)}
+.roll{font-size:13px;padding:15px 2px;color:var(--muted);flex-wrap:wrap;gap:3px 12px}
+.roll strong{color:var(--ink)}
+footer{border-top:1px solid var(--line);padding:17px 0 35px;color:var(--muted);font-size:13px}
+footer nav{display:flex;gap:22px;margin-top:8px}
+@media(max-width:885px){
+  #phases button{gap:6px;font-size:14px}
+  #phases .num{display:none}
+  .frame{grid-template-columns:248px minmax(0,1fr)}
+  aside{padding:20px 12px}article{padding:22px}
+  .controls button{padding:0 10px}
+}
+@media(max-width:710px){
+  header{min-height:54px}.brand{font-size:16px;gap:6px}.brand small{font-size:12px;padding-left:8px}.stamp{font-size:11px}
+  h1{margin-top:18px}.lead{font-size:14px}
+  #phases{margin:16px 0 12px}#phases button{flex-direction:column;gap:0;padding:9px 0}#phases small{font-size:12px}
+  #question{font-size:15px}#question code{font-size:14px}
+  .bar{flex-direction:column;align-items:stretch;gap:9px;padding-bottom:10px}
+  .controls{justify-content:flex-end}.controls .num{margin-right:auto}.controls button{height:38px;padding:0 14px}
+  .frame{display:block;border-radius:12px}aside{padding:12px}
+  aside .label{display:none}
+  #steps{flex-direction:row;gap:4px}
+  #steps button{flex:1;justify-content:center;gap:2px;padding:9px 0;flex-direction:column;text-align:center}
+  #steps b{font-size:13px}#steps small{font-size:10px}#steps i,#steps button:before{display:none}
+  .usage{display:flex;flex-wrap:wrap;justify-content:space-around;gap:4px 8px;padding-top:9px;margin:9px 0 0}
+  .stat{flex-direction:column;gap:0;font-size:11px;margin:0}.stat strong{font-size:14px}
+  .usage p{margin:0;font-size:11px;text-align:center;width:100%}
+  h2{font-size:20px}
+  article{padding:17px 15px 20px}
+  #explain{font-size:14px}#directory{margin-top:14px}
+  .cap,.cap code{font-size:12px}
+  .keys,.note{margin-left:0}.keys{font-size:12px}
+  .note code{font-size:12px}.note p{font-size:14px}
+  .roll{font-size:12px}.roll span:last-child{display:none}
+  .stamp{white-space:nowrap}
+}
+@media(max-width:375px){
+  .brand small{display:none}#steps small{font-size:9px}#steps b{font-size:12px}.cap{gap:5px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#007667"/><path d="M7 11h17l-5-5M25 21H8l5 5" stroke="white" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>RepoRelay <small>交接问答 · 离线回放</small></div>
+  <span class="stamp">2026-12-26 UTC</span>
+</header>
+<main>
+  <h1>一个换行为什么能拦住交付？</h1>
+  <p class="lead">跟着一道 pytest 原题，看模型怎样按需读取交接材料，以及程序怎样在交付前发现来源变化。</p>
+  <nav id="phases" aria-label="四轮实测"></nav>
+  <div class="bar">
+    <div>
+      <p id="question"></p>
+      <details id="original"><summary>SWE-QA-Bench · 查看第 34 行英文原题</summary>
+        <p lang="en">Why does the test_parse_from_file method verify that the parser correctly handles file-based argument input through the @ prefix mechanism, and what is the purpose of storing test paths in an external file rather than passing them directly as command-line arguments?</p>
+      </details>
+    </div>
+    <div class="controls">
+      <span class="num" id="counter"></span>
+      <button id="back" type="button">← 上一步</button>
+      <button id="next" type="button">下一步 →</button>
+    </div>
+  </div>
+  <div class="frame">
+    <aside aria-label="本轮步骤与用量">
+      <div class="label">本轮步骤 <span id="stepcount"></span></div>
+      <nav id="steps" aria-label="选择步骤"></nav>
+      <div class="usage" id="usage"></div>
+    </aside>
+    <article aria-live="polite" aria-atomic="false">
+      <div class="cap"><span id="state"></span><code id="action"></code></div>
+      <h2 id="title"></h2>
+      <p id="explain"></p>
+      <div id="previous"></div>
+      <div id="outcome" hidden></div>
+      <section id="directory" aria-label="本步目录与证据"></section>
+    </article>
+  </div>
+  <div class="roll">
+    <span id="sum"></span>
+    <span>可点选任一步骤，或用键盘 ← → 切换</span>
+  </div>
+</main>
+<footer>
+  <p>2026-12-26 实测 · 请求模型 <code>gpt-6-luna</code>，推理强度 <code>medium</code>。原题来自 SWE-QA-Bench 的 <code>Benchmark/pytest.jsonl</code> 第 34 行。四条摘记由人工对照 pytest 提交 <code>5989efe</code> 整理，见 <code>examples/pytest_handoff.py</code>。</p>
+  <p><span id="total"></span>本页只回放一次案例，不衡量问答准确率。首次尝试因网络超时未取得用量，未计入统计。字符数只计动态上下文，用量按每次请求返回的 token 数统计。回放不发起模型请求。</p>
+  <nav><a href="https://github.com/xidianlaoliu/RepoRelay/blob/v0.5.0/docs/pytest-run.json">查看实测 JSON ↗</a><a href="https://github.com/xidianlaoliu/RepoRelay/blob/v0.5.0/docs/交接问答.md">阅读交接问答文档 ↗</a></nav>
+</footer>
+<script>
+const run = {"date_utc":"2026-12-26","model_requested":"gpt-6-luna","reasoning_effort":"medium","source":"SWE-QA-Bench, Benchmark/pytest.jsonl#L34, public question with four curated notes (examples/pytest_handoff.py)","followup":"刚才那个测试具体断言了什么？","scope":"One demonstration, not a benchmark. First attempt timed out without usage before normal system proxy support was restored.","original":{"status":"answered","records":[{"key":"custom.pytest.parser","version":1,"value":"pytest 的 MyOptionParser 继承 argparse.ArgumentParser，初始化时传入 fromfile_prefix_chars=\"@\"，让 argparse 展开以 @ 开头的文件参数。","source":"parser.md","environment":"local","binding":"parser@1","selected":true},{"key":"custom.pytest.test","version":1,"value":"test_parse_from_file 将目录、带 [param0] 的测试节点 ID 和文件路径逐行写入 tests.txt。解析 @文件路径后，断言 file_or_dir 与原列表内容和顺序一致。该测试只验证解析过程。","source":"test.md","environment":"local","binding":"parser@1","selected":true},{"key":"custom.pytest.motivation","version":1,"value":"pytest 的需求 #11871 指出，直接传入大量测试文件和目录会让命令行难以阅读。把长列表放到外部文件后，命令行只需引用该文件。最终发布的语法是 @文件名。","source":"motivation.md","environment":"local","binding":"usage@1","selected":true},{"key":"custom.pytest.usage","version":1,"value":"pytest 8.2 起支持 pytest @tests_to_run.txt，每行一项，可包含测试路径、节点 ID 或选项。可用 pytest --collect-only -q 生成清单，编辑后重复使用。","source":"usage.md","environment":"local","binding":"usage@1","selected":false}],"trace":[{"visible_groups":[],"context_chars":458,"elapsed_ms":2864,"action":"read_handoff","input_tokens":394,"output_tokens":21,"binding":"parser@1"},{"visible_groups":["parser@1"],"context_chars":744,"elapsed_ms":1060,"action":"read_handoff","input_tokens":539,"output_tokens":21,"binding":"usage@1"},{"visible_groups":["parser@1","usage@1"],"context_chars":996,"elapsed_ms":1696,"action":"finish","input_tokens":659,"output_tokens":42}],"session_revision":1,"purpose":"reference_only","refs":["parser@1/custom.pytest.parser","parser@1/custom.pytest.test","usage@1/custom.pytest.motivation"],"previous_refs":[]},"follow":{"status":"answered","records":[{"key":"custom.pytest.parser","version":1,"value":"pytest 的 MyOptionParser 继承 argparse.ArgumentParser，初始化时传入 fromfile_prefix_chars=\"@\"，让 argparse 展开以 @ 开头的文件参数。","source":"parser.md","environment":"local","binding":"parser@1","selected":false},{"key":"custom.pytest.test","version":1,"value":"test_parse_from_file 将目录、带 [param0] 的测试节点 ID 和文件路径逐行写入 tests.txt。解析 @文件路径后，断言 file_or_dir 与原列表内容和顺序一致。该测试只验证解析过程。","source":"test.md","environment":"local","binding":"parser@1","selected":true}],"trace":[{"visible_groups":[],"context_chars":302,"elapsed_ms":1646,"action":"read_handoff","input_tokens":383,"output_tokens":21,"binding":"parser@1"},{"visible_groups":["parser@1"],"context_chars":588,"elapsed_ms":3170,"action":"finish","input_tokens":528,"output_tokens":216}],"session_revision":2,"purpose":"reference_only","refs":["parser@1/custom.pytest.test"],"previous_refs":["parser@1/custom.pytest.parser","parser@1/custom.pytest.test","usage@1/custom.pytest.motivation"]},"preflight_after_edit":{"status":"blocked","records":[],"trace":[],"reason":"source_changed"},"boundary_note":"After restoring the note, a harness repeated the follow-up with the updated refs. It appended a newline to test.md after the actual finish response, before the host check. Session revision stayed 2.","boundary":{"status":"blocked","records":[],"trace":[{"visible_groups":[],"context_chars":235,"elapsed_ms":2263,"action":"read_handoff","input_tokens":365,"output_tokens":21,"binding":"parser@1"},{"visible_groups":["parser@1"],"context_chars":521,"elapsed_ms":2078,"action":"read_handoff","input_tokens":510,"output_tokens":21,"binding":"usage@1"},{"visible_groups":["parser@1","usage@1"],"context_chars":773,"elapsed_ms":1610,"action":"finish","input_tokens":630,"output_tokens":71}],"reason":"source_changed"}};
+const rounds = [run.original, run.follow, run.preflight_after_edit, run.boundary];
+const labels = ["原题", "追问", "改动预检", "交付复核"];
+const priorRefs = [[], run.follow.previous_refs, run.follow.refs, run.follow.refs];
+const notes = run.original.records;
+const groups = ["parser@1", "usage@1"];
+const $ = id => document.getElementById(id);
+const times = rounds.flatMap((r, i) => [...r.trace, null].map((event, j) => ({i, j, event})));
+const total = (r, field) => r.trace.reduce((s, e) => s + e[field], 0);
+const requests = {trace:rounds.flatMap(r => r.trace)};
+$("total").textContent = `共 ${requests.trace.length} 次有记录的模型请求，输入 ${total(requests,"input_tokens")}、输出 ${total(requests,"output_tokens")} token。`;
+const start = i => times.findIndex(t => t.i === i);
+const button = (k, name, current) =>
+  `<button type="button" data-step="${k}" aria-pressed="${current}">${name}</button>`;
+let index = 0;
+
+$("phases").innerHTML = rounds.map((r,i) => button(start(i),
+  `<span class="num">0${i+1}</span>${labels[i]}<small>${r.trace.length} 次请求</small>`, i===0)).join("");
+
+function timeline(i, j, event, round) {
+  $("phases").querySelectorAll("button").forEach((b,k) => b.setAttribute("aria-pressed", k===i));
+  $("stepcount").textContent = round.trace.length + " 次模型请求";
+  const steps = [...round.trace, null].map((e,k) => {
+    const title = !e ? (i===2 ? "预检拦截" : i===3 ? "交付拦截" : "复核交付")
+      : e.action==="finish" ? "提交引用" : "读取 " + e.binding.split("@")[0];
+    return button(start(i)+k, `<i>${k+1}</i><span><b>${title}</b><small>${e ? e.action : "本地检查"}</small></span>`, k===j);
+  }).join("");
+  {
+    const focused = $("steps").contains(document.activeElement);
+    $("steps").innerHTML = steps;
+    if (focused) $("steps").children[j].focus({preventScroll:true});
+  }
+  const stats = event ? [
+    ["输入 token", event.input_tokens], ["输出 token", event.output_tokens],
+    ["上下文字符", event.context_chars], ["耗时 ms", event.elapsed_ms]
+  ] : [["模型请求", "0 次"], ["交付记录", round.records.length + " 条"]];
+  $("usage").innerHTML = stats.map(([k,v])=>`<div class="stat"><span>${k}</span><strong>${v}</strong></div>`).join("") +
+    `<p>${event ? "以上为当前一次请求的实测值" : "这一步由本地程序完成，不调用模型"}</p>`;
+  $("sum").innerHTML = round.trace.length
+    ? `<strong>本轮合计</strong>　输入 ${total(round,"input_tokens")} · 输出 ${total(round,"output_tokens")} token`
+    : "<strong>本轮没有发起模型请求</strong>　无 token 用量";
+}
+
+function directory(event, round) {
+  const visible = event ? event.visible_groups : groups.filter(g=>round.records.some(r=>r.binding===g));
+  const blocked = round.status==="blocked" && !event;
+  if (blocked) {
+    $("directory").innerHTML = "";
+    return;
+  }
+  const heading = event ? "本次请求发出时" : "交付给用户的依据";
+  const count = event ? "正文可见 " + visible.length + " / 2 组" : "共 " + round.records.length + " 条";
+  let html = `<div class="label">${heading}<span>${count}</span></div>`;
+  for (const group of groups) {
+    const shown = visible.includes(group);
+    if (!event && !shown) continue;
+    const records = (event ? notes : round.records).filter(r=>r.binding===group);
+    const mode = !event ? "整组交付" : shown ? "已读正文" : "仅目录";
+    html += `<div class="group ${shown?"seen":""}"><h3>${group}<span>${mode}</span></h3>`;
+    if (shown) {
+      for (const r of records) {
+        const badge = event ? "" : r.selected ? "<span>直接引用</span>" : '<span class="extra">同组补充</span>';
+        html += `<div class="note">${badge}<code>${r.key}${event ? "" : " · " + r.source}</code><p>${r.value}</p></div>`;
+      }
+    } else {
+      html += '<div class="keys">' + records.map(r=>`<span>${r.key}</span>`).join("") + "</div>";
+    }
+    html += "</div>";
+  }
+  $("directory").innerHTML = html;
+}
+
+function describe(i, j, event, r) {
+  if (i!==0) $("original").open = false;
+  $("original").hidden = i!==0;
+  $("question").innerHTML = i===0
+    ? "<code>test_parse_from_file</code> 为什么要验证 <code>@</code> 语法？把测试路径写进文件有什么用？"
+    : i===2 ? "首次改动后，先在本地预览。" : (i===3?"还原后再次追问　":"") + run.followup;
+  const prior = priorRefs[i].map(ref=>ref.split(".").pop()).join("、");
+  $("previous").innerHTML = i===2 ? "" : prior
+    ? `上轮保留 ${priorRefs[i].length} 个引用　<code>${prior}</code>（键名简写）`
+    : "首次提问，没有上轮引用。";
+  const blocked = !event && r.status==="blocked";
+  document.querySelector("article").classList.toggle("blocked",blocked);
+  $("outcome").hidden = !!event;
+  let title, explanation, outcome;
+  if (event) {
+    $("state").textContent = `第 ${j+1} 次请求 · 模型动作`;
+    $("action").textContent = event.action + (event.binding ? " → " + event.binding : "");
+    if (event.binding==="parser@1") {
+      title = ["先看目录，再选解析器组", "记住引用，重新读正文", "", "同一句追问，只带回一个引用"][i];
+      explanation = [
+        "模型看到问题、组名和键名，还没看到任何摘记。它请求读取 parser@1。程序复核通过后，下一次请求才能看到这组正文。",
+        "上轮保留了三个引用，正文不会自动带入本轮。模型重新请求 parser@1，以核对测试到底断言了什么。",
+        "",
+        "先把 test.md 还原。会话第 2 版只保留了 test 的引用。模型仍从两组目录开始，请求重新读入 parser@1。"
+      ][i];
+    } else if (event.binding==="usage@1") {
+      title = i===3 ? "这次又读了一组" : "测试解释了行为，动机还没读到";
+      explanation = i===3
+        ? "上一轮读完 parser@1 就提交了引用。本轮又请求了 usage@1。两次的历史引用不同，仅凭这次记录无法断定选择变化的原因。"
+        : "模型已经拿到解析器和测试的摘记，又请求读取 usage@1。此时只知道这组有哪些键，下一次请求才会带入它们的值。";
+    } else {
+      title = ["选中三条，等待程序复核", "只选测试断言，等待复核", "", "模型已返回 finish，交付还没发生"][i];
+      explanation = [
+        "两组正文都已可见。模型提交 parser、test 和 motivation 三个引用。下一步看程序为什么还会带上第四条。",
+        "模型只读了 parser@1，提交 test 这一条引用。usage@1 仍停留在目录里。",
+        "",
+        "两组正文都已进入模型上下文。这个真实响应返回后，验证脚本会在程序复核前给 test.md 末尾追加一个换行。记录没有保留这次选中的具体引用。"
+      ][i];
+    }
+  } else {
+    $("state").textContent = i===2 ? "本地预检" : "本地复核 · " + (blocked ? "拒绝交付" : "允许交付");
+    $("action").textContent = r.reason || r.status;
+    [title,explanation,outcome] = [
+      ["引用三条，交付四条", "模型引用了两个组。程序按组交付完整的参考资料，usage.md 随同组的 motivation.md 一起返回。", "会话更新至第 1 版，只保存三个直接引用。用户拿到的是摘记及出处。"],
+      ["只问断言，也要保留解析背景", "这次只有 test.md 是直接引用。parser.md 作为同组补充一起交付，未读取的 usage@1 没有交付。", "会话更新至第 2 版，只保存 test 这一个引用。下一轮不会继承全部记录。"],
+      ["来源已经变化，预览在本地停止", "首次改动后，程序在检查交接来源时发现文件与确认时不一致。本次没有请求模型，也没有返回目录或摘记。", "交付 0 条。预览不会更新会话，仍为第 2 版。下一轮先还原文件，再重复同一句追问。"],
+      ["只多一个换行，整次交付被拦下", "验证脚本在真实 finish 返回后、程序交付前给 test.md 末尾加了一个换行。人工摘记按整个文件复核，文件内容已变，程序拒绝返回任何正文。", "交付 0 条。会话仍为第 2 版，保留上一次成功追问的一个引用。本轮三次请求已发生，用量仍然计入。"]
+    ][i];
+    $("outcome").textContent = outcome;
+  }
+  $("title").textContent = title;
+  $("explain").textContent = explanation;
+}
+
+function show(k) {
+  if (k<0 || k>=times.length) return;
+  if ($("phases").getBoundingClientRect().bottom<0) $("phases").scrollIntoView();
+  index = k;
+  const {i,j,event} = times[k], r = rounds[i];
+  $("counter").textContent = `${k+1} / ${times.length} 步`;
+  $("back").disabled = k===0;
+  $("next").textContent = k===times.length-1 ? "从头回放 ↺" : "下一步 →";
+  timeline(i,j,event,r);
+  describe(i,j,event,r);
+  directory(event,r);
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button[data-step]");
+  if(b) show(Number(b.dataset.step));
+});
+$("back").onclick=()=>show(index-1);
+$("next").onclick=()=>show((index+1)%times.length);
+document.addEventListener("keydown",e=>{
+  if(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if(e.key==="ArrowLeft") show(index-1);
+  if(e.key==="ArrowRight") show(index+1);
+});
+show(0);
+</script>
+</body>
+</html>

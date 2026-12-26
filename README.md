@@ -1,11 +1,36 @@
-# RepoRelay · 研发交接记忆助手
+# RepoRelay · 带版本记忆的研发交接 Agent
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-2563eb)](pyproject.toml)
-[![Release](https://img.shields.io/badge/release-v0.4.1-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.4.1)
+[![Release](https://img.shields.io/badge/release-v0.5.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.5.0)
 [![Offline](https://img.shields.io/badge/demo-offline-475569)](#快速开始)
 [![Tests](https://img.shields.io/badge/tests-lifecycle-16803c)](tests/test_relay_lifecycle.py)
 
-**给 Agent 一份经过确认的交接，怎样让它看到测试命令和运行限制，又不能翻看整个账本？**
+**昨天的规范改了，今天追问“刚才那条命令有什么限制”时，Agent 还能沿用旧答案吗？**
+
+RepoRelay 面向本机研发交接。通过 `ask` 向模型开放明确确认的几组资料。模型先看目录，再按需查阅，最后给出引用或拒答。程序交付已核对的原文与同组条件。跨进程追问只保留上次引用，来源失效就停止交付。基于 [PaiCLI-Python](#项目来源) 二次开发。
+
+[五分钟上手](#快速开始) · [真实调用与复现](docs/交接问答.md) · [逐步回放，下载 HTML 后打开](docs/pytest-replay.html) · [API 用量与决策轨迹](docs/pytest-run.json)
+
+```mermaid
+flowchart LR
+    A["本轮指定交接版本"] --> B{"核对最新来源和旧引用"}
+    B -->|通过| C["模型先看目录"]
+    C --> D{"读新组、引用或拒答"}
+    D -->|读一组| E["复核后重建上下文"]
+    E --> D
+    D -->|提交引用| F{"最后核对"}
+    F -->|通过| G["原文、同组条件与出处"]
+    B -->|失效| X["不交付正文"]
+    F -->|失效| X
+    D -->|拒答| X
+```
+
+**v0.5.0 真实记录**　在 [SWE-QA-Bench 的 pytest 原题](https://github.com/peng-weihan/SWE-QA-Bench/blob/c13deac7a0d99b0ca2e593e004c4739475785b08/Benchmark/pytest.jsonl#L34)上，人工整理四条证据。原题读了两组，追问只读一组。单独重复追问时，验证脚本在模型提交引用后、交付前修改了一份本地笔记。程序返回 `source_changed` 和空正文，会话仍为 v2。这里没有测试自动构建知识库或测量题库正确率。
+
+<details>
+<summary>已有能力 · 只读 MCP、临时覆盖与整组交接</summary>
+
+### 怎样让外部 Agent 只读一份确认过的交接？
 
 v0.4.0 新增[只读 MCP 交接服务](docs/只读交接与MCP.md)。启动时指定项目、环境和交接修订。Agent 只能调用无参数的 `read_project_handoff`。每次读取都复核版本、来源和期限。资料失效或放不下完整结果时，返回空记录和原因。
 
@@ -38,6 +63,8 @@ flowchart LR
 
 v0.2.0 新增[绑定来源版本的交接](docs/交接与来源版本.md)。把一条命令和它必须遵守的条件一起确认。任何一项改版、过期、删除或失去有效依据，或者总预算容不下整组，`handoff` 就会暂停交付，返回原因。
 
+</details>
+
 RepoRelay 在本机记录项目约定，按项目、用户标签和环境查询。每条建议带有版本和出处。依据发生变化时，助手暂停推荐，提示开发者重新确认。
 
 [快速开始](#快速开始) · [命令手册](docs/使用手册.md) · [架构与设计](docs/设计与选型.md) · [评测与错例](evals/README.md) · [项目来源](#项目来源)
@@ -52,6 +79,20 @@ cd RepoRelay
 uv sync --frozen --extra dev --python 3.12
 uv run --frozen reporelay demo --handoff
 ```
+
+想看 v0.5.0 的问答入口，在仓库根目录运行以下命令。默认仅预览，不安装云端 SDK，不发送问题。示例在临时 HOME 中创建笔记和账本。
+
+```bash
+source .venv/bin/activate
+demo_home=$(mktemp -d)
+HOME="$demo_home" python examples/pytest_handoff.py "$demo_home/pytest-case"
+HOME="$demo_home" reporelay --project "$demo_home/pytest-case" --profile dev --env local \
+  ask '这个测试具体断言了什么？' --handoff parser@1 --handoff usage@1
+```
+
+[继续用公开原题运行真实问答](docs/交接问答.md)。仅在选择 `--openai` 且安装 `agent` 可选依赖后联网。请先审查问题、目录和可能发送的全部事实。支持 `--session` 与 `clear-session`，不保存对话正文。暂不需要模型时，直接使用 `handoff`。
+
+### 如何读懂 demo 的输出
 
 演示使用临时数据库，模拟一次人工复核。先看搜索为什么漏掉限制，再观察三次交接状态。
 
@@ -95,21 +136,22 @@ uv run --frozen reporelay demo
 
 ## 在自己的 Python 项目试一次
 
-在激活虚拟环境后，从目标项目根目录运行 `reporelay scan`。也可在本仓库直接试用。
+在 RepoRelay 仓库根目录运行。下面默认扫描当前项目，修改 target 可以指定其他项目的绝对路径。
 
 ```bash
-uv run --frozen reporelay scan
+target="$PWD"
+uv run --frozen reporelay --project "$target" scan
 ```
 
-扫描仅提取 `pyproject.toml` 中的 Python 版本、pytest 测试目录和 Ruff 行宽。核对候选后，把输出的 `accept ...` 接在 `uv run --frozen reporelay` 后执行。确认时检查整份文件，后续仅复核对应字段。增加一行注释不影响已确认的 Python 版本。
+扫描仅提取 `pyproject.toml` 中的 Python 版本、pytest 测试目录和 Ruff 行宽。核对候选后，把输出的 `accept ...` 接在 `uv run --frozen reporelay --project "$target"` 后执行。确认时检查整份文件，后续仅复核对应字段。增加一行注释不影响已确认的 Python 版本。
 
-手动登记研发约定时，分别指定环境。下面是一组首次使用的命令，会在本机写入两条记录。
+手动登记研发约定时，分别指定环境。以下命令仍使用上述 target，会在本机写入两条记录。
 
 ```bash
-uv run --frozen reporelay --env local remember test.command '单元测试用 uv run pytest -q' --expect 0
-uv run --frozen reporelay --env ci remember test.command '单元测试用 pytest -q' --expect 0
-uv run --frozen reporelay --env local get test.command
-uv run --frozen reporelay --env ci brief '怎么跑单元测试' --json
+uv run --frozen reporelay --project "$target" --env local remember test.command '单元测试用 uv run pytest -q' --expect 0
+uv run --frozen reporelay --project "$target" --env ci remember test.command '单元测试用 pytest -q' --expect 0
+uv run --frozen reporelay --project "$target" --env local get test.command
+uv run --frozen reporelay --project "$target" --env ci brief '怎么跑单元测试' --json
 ```
 
 `get` 查询确定键，`brief` 查找相关候选。没有指定环境时只查 shared 公共配置。程序不会执行记忆中保存的命令。重复运行示例前，先用 `history` 获取当前版本。
@@ -133,6 +175,7 @@ flowchart LR
 
 | 问题 | 设计取舍 | 源码 |
 |---|---|---|
+| 新终端如何追问，同时避免沿用旧答案 | 上次引用只能帮助理解问题，每次显式授权。等待模型时不锁数据库，交付前重验，清空会话也升版 | [问答循环](src/paicli/relay/agent.py) · [会话引用](src/paicli/relay/focus.py) |
 | 只让客户端读一个已确认的版本 | 使用 MCP 官方 Python SDK，启动时固定范围，按调用复核，禁止任意换键或读取历史 | [只读服务](src/paicli/relay/bridge.py) |
 | 旧约定可供解释，当前是否还能用 | 独立记录更新和时间维度。临时覆盖的到期只开放复核，恢复后仍需重新绑定交接 | [生命周期规则](src/paicli/relay/lifecycle.py) |
 | 本地和 CI 互相覆盖 | 环境在检索前确定，已知别名归一，缺少必要范围时拒绝写入 | [范围规则](src/paicli/relay/scope.py) |
@@ -143,16 +186,18 @@ flowchart LR
 
 ## 版本依据
 
-生命周期设计借鉴 [MemFSM，EMNLP 2026 主会](https://aclanthology.org/2026.emnlp-main.260/)对事件更新与时间到期的区分，以及 [APEX-MEM，ACL 2026 主会](https://aclanthology.org/2026.acl-long.749/)对事实、时间和来源的组织。现有确认键与 SQLite 事务足够承载这一层关系。没有引入外部模型、图数据库或自动恢复权限。[设计取舍与边界](docs/时效与历史解释.md#3-从论文读到-python)
+生命周期设计借鉴 [MemFSM，EMNLP 2026 主会](https://aclanthology.org/2026.emnlp-main.260/)对事件更新与时间到期的区分，以及 [APEX-MEM，ACL 2026 主会](https://aclanthology.org/2026.acl-long.749/)对事实、时间和来源的组织。现有确认键与 SQLite 事务足够承载这一层关系。生命周期规则本身不依赖外部模型，也不会自动恢复权限。[设计取舍与边界](docs/时效与历史解释.md#3-从论文读到-python)
 
 ## 验证本次改动
+
+v0.5.0 增加交接问答与可清空的跨进程引用。[问答与授权回归](tests/test_relay_agent.py)用受控动作检查程序的约束。[SQLite 并发测试](tests/test_relay_focus.py)验证两个写入者只有一个能按同一版本提交。
 
 v0.4.1 收窄了单键查询。查询一条约定时，SQLite 只返回该键的最新修订。整组交接仍在同一事务内逐项核对，开放检索仍在排序后复查。[为什么保留三条读取路径](docs/设计与选型.md#查一个键为什么不用取全组)
 
 在同步了开发依赖的项目根目录运行以下命令。覆盖单键读取范围、到期边界、证据变化、跨环境隔离、操作重试、并发确认和整组重新绑定。无需模型或外部服务。
 
 ```bash
-uv run --frozen python -m pytest tests/test_relay_release.py tests/test_relay_lifecycle.py tests/test_handoff.py tests/test_relay_bridge.py
+uv run --frozen python -m pytest tests/test_relay_agent.py tests/test_relay_focus.py tests/test_relay_release.py tests/test_relay_lifecycle.py tests/test_handoff.py tests/test_relay_bridge.py
 ```
 
 ## 历史评测结果
@@ -179,6 +224,6 @@ uv run --frozen python scripts/verify.py
 
 ## 项目来源
 
-基于 [PaiCLI-Python](https://gitcode.com/javabetter/PaiCLI-Python) 的 `2e00cf5` 派生，保留上游历史和 [MIT 许可](LICENSE)。原版提供 Agent 执行、工具调度、动态提示、上下文管理、MCP 和运行时。RepoRelay 增加独立交接入口、版本与依据管理、本地检索和可复现评测，开发中使用 AI 辅助。
+基于 [PaiCLI-Python](https://gitcode.com/javabetter/PaiCLI-Python) 的 `2e00cf5` 派生，保留上游历史和 [MIT 许可](LICENSE)。原版提供 Agent 执行、工具调度、动态提示、上下文管理、MCP 和运行时。RepoRelay 增加独立交接入口、版本与依据管理、本地检索、受限工具问答和可复现评测，开发中使用 AI 辅助。
 
 [上游说明](UPSTREAM_README.md)中的原始 CLI 在这里名为 `reporelay-upstream`，可能调用模型和外部工具。RepoRelay 保留内部包名 paicli，请勿与上游包安装在同一 Python 环境。默认交接入口不读取 .env，不要求账号。仅适合可信的本机项目，profile 标签不提供身份认证。不要录入真实凭据、生产日志或个人隐私。
