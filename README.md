@@ -1,7 +1,7 @@
 # RepoRelay · 研发交接记忆助手
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-2563eb)](pyproject.toml)
-[![Release](https://img.shields.io/badge/release-v0.4.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.4.0)
+[![Release](https://img.shields.io/badge/release-v0.4.1-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.4.1)
 [![Offline](https://img.shields.io/badge/demo-offline-475569)](#快速开始)
 [![Tests](https://img.shields.io/badge/tests-lifecycle-16803c)](tests/test_relay_lifecycle.py)
 
@@ -121,12 +121,12 @@ flowchart LR
     A[人工输入或配置预览] --> B[环境与规范键]
     B --> C[版本校验及幂等回执]
     C --> D[(本地 SQLite)]
-    D --> E[排除旧版本、到期与失效证据]
-    E --> F[按键精确查找]
+    D --> F[按键取最新修订并检查有效性]
+    D --> E[批量取各键最新修订并筛选]
     E --> G[BM25 与可选 BGE]
     G --> H[RRF 融合与完整条目预算]
     H --> I[可选本地模型选键]
-    F --> J[显示值、版本和出处]
+    F --> J[有效时给出正文和出处，否则说明原因]
     H --> J
     I --> J
 ```
@@ -147,10 +147,12 @@ flowchart LR
 
 ## 验证本次改动
 
-在同步了开发依赖的项目根目录运行以下命令。覆盖到期边界、证据变化、跨环境隔离、操作重试、并发确认和整组重新绑定。无需模型或外部服务。
+v0.4.1 收窄了单键查询。查询一条约定时，SQLite 只返回该键的最新修订。整组交接仍在同一事务内逐项核对，开放检索仍在排序后复查。[为什么保留三条读取路径](docs/设计与选型.md#查一个键为什么不用取全组)
+
+在同步了开发依赖的项目根目录运行以下命令。覆盖单键读取范围、到期边界、证据变化、跨环境隔离、操作重试、并发确认和整组重新绑定。无需模型或外部服务。
 
 ```bash
-uv run --frozen python -m pytest tests/test_relay_lifecycle.py tests/test_handoff.py tests/test_relay_bridge.py
+uv run --frozen python -m pytest tests/test_relay_release.py tests/test_relay_lifecycle.py tests/test_handoff.py tests/test_relay_bridge.py
 ```
 
 ## 历史评测结果

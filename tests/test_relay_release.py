@@ -95,3 +95,35 @@ def test_cli_asks_for_scope_and_never_replies_with_stale_value(tmp_path, monkeyp
         cli("--env", "local", "get", "test.command")
     assert e.value.code == 1 and "value" not in json.loads(capsys.readouterr().out)
     assert json.loads(cli("--env", "ci", "get", "test.command"))["value"] == "ci"
+
+
+def test_single_key_reads_only_fetch_the_latest_revision(tmp_path, monkeypatch):
+    import sqlite3
+    from contextlib import contextmanager
+
+    book = Ledger(tmp_path / "db", tmp_path, "dev", environment="ci")
+    book.write("test.command", "pytest", expected=0)
+    book.write("test.command", "pytest -q", expected=1)
+    book.write("custom.policy", "isolated", expected=0)
+
+    # 观察 SQLite 实际交给 Python 的记录，不依赖 SQL 写法或查询耗时。
+    fetched = []
+    connect = book.connection
+
+    def observe(cursor, values):
+        row = sqlite3.Row(cursor, values)
+        fetched.append((row["name"], row["rev"]))
+        return row
+
+    @contextmanager
+    def traced_connection():
+        with connect() as conn:
+            conn.row_factory = observe
+            yield conn
+
+    monkeypatch.setattr(book, "connection", traced_connection)
+    assert book.lookup("ci.test.command")["value"] == "pytest -q"
+    assert book.current("test.command", 2)
+    assert not book.current("ci.test.command", 1)
+    assert book.lookup("custom.unknown")["state"] == "missing"
+    assert fetched == [("test.command", 2)] * 3

@@ -6,6 +6,7 @@ import json
 import re
 import sqlite3
 
+from . import lifecycle
 from .scope import canonical
 from .store import Conflict, Ledger, _serialize
 
@@ -47,11 +48,7 @@ def _materialize(
     records = []
     reasons = {}
     for key, revision in refs.items():
-        row = conn.execute(
-            """SELECT * FROM decisions WHERE scope=? AND name=?
-               ORDER BY rev DESC LIMIT 1""",
-            (ledger.scope, key),
-        ).fetchone()
+        row = lifecycle.revision(conn, ledger.scope, key)
         state = ledger._status(row) if row else "missing"
         if state != "current":
             reasons[key] = state

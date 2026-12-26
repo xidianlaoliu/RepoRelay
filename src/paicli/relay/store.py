@@ -326,13 +326,17 @@ class Ledger:
             )
             return {r["name"]: r for r in rows}
 
+    def _head(self, key: str) -> sqlite3.Row | None:
+        with self.connection() as conn:
+            return lifecycle.revision(conn, self.scope, key)
+
     def current(self, key: str, revision: int) -> bool:
-        row = self._heads().get(canonical(key, self.environment))
+        row = self._head(canonical(key, self.environment))
         return bool(row and row["rev"] == revision and self._status(row) == "current")
 
     def lookup(self, key: str) -> dict:
         key = canonical(key, self.environment)
-        row = self._heads().get(key)
+        row = self._head(key)
         state = self._status(row) if row else "missing"
         result = {"key": key, "environment": self.environment, "state": state}
         if row:
