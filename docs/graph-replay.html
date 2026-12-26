@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>模型已读，交接为何被拒？ · RepoRelay v0.8</title>
+<style>
+:root{--ink:#182e34;--quiet:#51616a;--page:#f6f5ef;--white:#fffefa;--line:#d4dcd7;--green:#006959;--mint:#e0f2e8;--ember:#ae3d1e;--coral:#fff0e7;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.63}
+a{color:var(--green);text-underline-offset:4px}button{font:inherit;cursor:pointer;color:inherit;border:0;background:none}button:disabled{cursor:default;opacity:.47}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #db7e35;outline-offset:4px}
+main{max-width:1130px;padding:26px 40px 54px;margin:auto}
+header,nav,.row,.foot,.rail,.compare{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding-bottom:17px;border-bottom:1px solid #aabcb4;font-size:14px}
+.brand{font-size:18px;font-weight:750;letter-spacing:-.5px;display:flex;align-items:center;gap:9px}.brand svg{width:30px;height:30px}
+.mono,code,.eyebrow,.n,.metric strong{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.eyebrow{font-size:12px;font-weight:bold;letter-spacing:1.7px;color:var(--green);margin:0 0 12px}
+.intro{padding:34px 0 25px}.intro h1{font-size:clamp(30px,4.4vw,49px);letter-spacing:-1.8px;line-height:1.22;margin:0 0 14px}
+p{margin:0}.intro>p:last-child{color:var(--quiet);max-width:53em}
+nav{margin-bottom:14px}nav span,.s{font-size:13px;color:var(--quiet)}
+.choice{padding:4px;display:inline-flex;background:#e4e9e5;border-radius:10px;gap:4px}
+.choice button{font-size:14px;border-radius:7px;padding:8px 17px;font-weight:600}
+.choice button[aria-pressed=true]{color:white;background:var(--ink);box-shadow:0 1px 3px #243c3633}
+.panel{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--white)}
+.rail{justify-content:stretch;gap:0;border-bottom:1px solid var(--line)}
+.rail button{flex:1;position:relative;padding:17px 6px;font-weight:650;font-size:14px;display:flex;gap:9px;justify-content:center;align-items:center;color:var(--quiet)}
+.rail button[aria-current=step]{color:var(--green);background:#eef7f0}.rail button[aria-current=step]::after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:3px;background:currentColor}
+.n{font-size:12px;font-weight:600}.board{display:grid;grid-template-columns:1.2fr 1fr;min-height:353px}
+.figure{background-image:radial-gradient(#173c3524 .72px,transparent .8px);background-size:14px 14px;border-right:1px solid var(--line);padding:20px 26px;display:flex;flex-direction:column;justify-content:center}
+.figure svg{display:block;width:100%;margin:auto 0 6px;overflow:visible}.binding{fill:#fbfcf8;stroke:#a9b9b6;stroke-width:1.5;stroke-dasharray:5 4}
+.box{fill:#f1f4f0;stroke:#ced8d4;stroke-width:1.2}svg text{fill:var(--ink);font:15px system-ui,"PingFang SC",sans-serif}
+svg text.tag{font:600 16px var(--mono)}.live .binding{stroke:var(--green);fill:#f5fbf6;stroke-dasharray:none}.live .box{stroke:#9bcbba;fill:var(--mint)}.live .tag{fill:var(--green)}
+#extra text{font-size:14px;font-weight:bold;fill:var(--ember)}
+.caption{min-height:42px;text-align:center;font-size:13px;color:var(--quiet);padding:6px;background:#fffefaed;border-radius:8px}
+.narrative{padding:26px 30px;display:flex;flex-direction:column;gap:10px;justify-content:center}.narrative h2{font-size:23px;letter-spacing:-.6px;margin:0;line-height:1.45}
+.narrative p{font-size:15px}.narrative .event{color:var(--green);letter-spacing:1px;font-size:12px;font-weight:700}.call{background:var(--mint);color:var(--green);border-radius:9px;padding:12px 15px;overflow-wrap:anywhere}
+.deny .call{background:var(--coral);color:var(--ember)}.deny .event{color:var(--ember)}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:9px 0}
+.metric strong{font-size:20px;font-weight:600;display:block}.metric span{font-size:12px;color:var(--quiet)}
+.foot{border-top:1px solid var(--line);padding:15px 24px}.foot button{padding:8px 18px;border:1px solid var(--line);border-radius:9px;font-size:14px}
+.foot button:last-child{border-color:var(--green);color:white;background:var(--green)}.foot button:hover:not(:disabled),.choice button:hover{box-shadow:0 0 0 2px #00857540}
+.compare{margin:25px 0;align-items:stretch;gap:26px}.note{flex:1;border-top:2px solid var(--green);padding-top:12px}.note:last-child{border-color:var(--ember)}
+.note h3{margin:0 0 5px;font-size:17px}.note p,details p,footer{font-size:14px;color:var(--quiet)}
+details{border-top:1px solid var(--line);padding:13px 0}summary{cursor:pointer;font-weight:650}details p{margin:9px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}th,td{padding:7px;border-bottom:1px solid var(--line)}td{font-variant-numeric:tabular-nums}
+.scroll{overflow:auto}footer{margin-top:20px}code{font-size:.91em}
+@media(max-width:790px){main{padding:18px}.board{grid-template-columns:1fr}.figure{border-right:none;border-bottom:1px solid var(--line);padding:14px}.figure svg{max-height:283px}.narrative{padding:20px;min-height:270px}.rail button{flex-direction:column;padding:10px 0;gap:2px;font-size:12px}.choice{width:100%}.choice button{flex:1;padding:7px 3px;font-size:13px}nav{align-items:flex-start;flex-direction:column;gap:8px}.compare{flex-direction:column;gap:16px}.foot{padding:14px 17px}.foot button{padding:8px 12px}.foot span{font-size:12px}.intro{padding:25px 0 17px}.intro h1{letter-spacing:-.6px}.intro>p:last-child{font-size:14px}header .mono{font-size:12px}.narrative h2{font-size:21px}}
+@media print{main{padding:0}button,nav,.foot,.rail{display:none}.panel,.compare{break-inside:avoid}a{color:var(--ink)}.board{grid-template-columns:1.2fr 1fr}.figure{padding:8px}.narrative{padding:14px}}
+</style>
+</head>
+<body>
+<main>
+<header><span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#006959"/><path d="M9 9v14M9 15h8q6 0 6 7" fill="none" stroke="white" stroke-width="2"/><g fill="white"><circle cx="9" cy="9" r="3"/><circle cx="9" cy="23" r="3"/><circle cx="23" cy="23" r="3"/></g></svg>RepoRelay</span><span class="mono">v0.8 · pytest / 034</span></header>
+<section class="intro">
+<p class="eyebrow">MEMORY &amp; CONTEXT　/　真实调用回放</p>
+<h1>模型已经读过，为什么还要拒绝交付？</h1>
+<p>同一道原题，四条公开笔记。切换两次真实记录，看看新增的一条依赖如何改变交付结果。所有操作都在当前页面完成，不会再次调用模型。</p>
+</section>
+<nav aria-label="切换问答记录">
+<div class="choice"><button id="base" aria-pressed="false">第一次 · 正常交付</button><button id="race" aria-pressed="true">第二次 · 新增依赖</button></div>
+<span>可用左右方向键逐步查看</span></nav>
+<section class="panel" aria-label="问答的四个关键时刻">
+<div class="rail" id="steps"></div>
+<div class="board">
+<div class="figure">
+<svg viewBox="0 0 470 270" role="img" aria-labelledby="graphTitle graphDesc">
+<title id="graphTitle">两个交接组的已读范围与约束</title><desc id="graphDesc">测试断言必须同时提供解析器依据。第二次在最终复核前又要求把使用方法收入同一组。</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#006959"/></marker><marker id="newarrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#ae3d1e"/></marker></defs>
+<g id="parser">
+<rect class="binding" x="5" y="8" width="179" height="247" rx="15"/>
+<text class="tag" x="94" y="38" text-anchor="middle">parser@2</text>
+<rect class="box" x="22" y="57" width="145" height="65" rx="9"/><text class="tag" x="94" y="83" text-anchor="middle">test</text><text x="94" y="106" text-anchor="middle">测试断言</text>
+<path d="M44 123V169" stroke="#006959" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="58" y="151" style="font:14px var(--mono);fill:#006959">requires</text>
+<rect class="box" x="22" y="173" width="145" height="65" rx="9"/><text class="tag" x="94" y="199" text-anchor="middle">parser</text><text x="94" y="222" text-anchor="middle">解析机制</text>
+</g>
+<g id="usage">
+<rect class="binding" x="286" y="8" width="179" height="247" rx="15"/>
+<text class="tag" x="375" y="38" text-anchor="middle">usage@1</text>
+<rect class="box" x="303" y="57" width="145" height="65" rx="9"/><text class="tag" x="375" y="83" text-anchor="middle">usage</text><text x="375" y="106" text-anchor="middle">使用方法</text>
+<rect class="box" x="303" y="173" width="145" height="65" rx="9"/><text class="tag" x="375" y="199" text-anchor="middle">motivation</text><text x="375" y="222" text-anchor="middle">需求动机</text>
+</g>
+<g id="extra" visibility="hidden"><rect x="191" y="47" width="88" height="30" rx="6" fill="#fff0e7"/><text x="235" y="67" text-anchor="middle">新增依赖</text>
+<path d="M168 90H299" stroke="#ae3d1e" stroke-width="2.4" stroke-dasharray="6 3" marker-end="url(#newarrow)"/>
+<text x="235" y="115" text-anchor="middle">组内缺项</text></g>
+</svg>
+<div class="caption" id="caption"></div></div>
+<section class="narrative" id="story" aria-live="polite" aria-atomic="true"></section>
+</div>
+<div class="foot"><button id="previous">← 上一步</button><span class="s" id="progress"></span><button id="next">下一步 →</button></div>
+</section>
+<section class="compare">
+<div class="note"><h3>模型看过哪些内容？</h3><p>两次最后一轮都带有 parser 和 usage 两组笔记。外发已经发生，交付检查无法收回模型曾经看到的材料。</p></div>
+<div class="note"><h3>这条拒绝保护了什么？</h3><p>parser 必须能单独成立。增加依赖后，另一组即使包含了所需材料，也不能代替人重新确认 parser。宿主阻止旧结果继续交付，保留原会话引用。</p></div>
+</section>
+<details open><summary>核对 6 次真实调用</summary>
+<p id="source"></p>
+<div class="scroll"><table><thead><tr><th>流程</th><th>模型选择</th><th>动态字符</th><th>输入 tokens</th><th>输出 tokens</th><th>用时 ms</th></tr></thead><tbody id="events"></tbody></table></div>
+<p>字符只统计当轮动态 JSON。输入 tokens 还涉及指令与工具定义。第二次携带上次引用，不能用两次差值推算成本节省率。</p>
+</details>
+<details><summary>为什么只查一个测试名也能找回解析机制？</summary><p>查询 <code>test_parse_from_file</code> 时，本次 FTS5 只命中 test。维护者登记 test 必须同时提供 parser 这条关系后，本地 brief 返回 test 和 parser。读者可用 plan 看到所有版本，正式交接还要逐项指定并核对关系摘要。登记依赖后，交接从 parser@1 重新确认到 parser@2，两份事实都还在第一版。</p></details>
+<details><summary>如何判断这次回放的证据强度？</summary><p>问题来自 SWE-QA，四份笔记由人依据固定版本的 pytest 仓库整理。关系是演示用的人工约束，变化时刻由验证脚本安排，模型的读取和提交动作来自真实 API。这验证了一条具体拒绝路径，不能推出整体准确率、线上误拒率或自动发现依赖的能力。</p></details>
+<footer>RepoRelay · <a href="https://github.com/xidianlaoliu/RepoRelay/blob/v0.8.0/docs/依赖图与交接复核.md">图解教程与复现命令</a>　<a href="https://github.com/xidianlaoliu/RepoRelay/blob/v0.8.0/docs/graph-run.json">完整记录</a>　<a href="https://github.com/xidianlaoliu/RepoRelay/blob/v0.8.0/evals/graph_handoff.py">验证脚本</a>　<a href="https://aclanthology.org/2026.findings-acl.402/">SWE-QA 正式论文</a></footer>
+<noscript>交互回放需要 JavaScript。首次交付四条资料，第二次受控改边后返回零条，焦点未改变。可在页尾查看原记录。</noscript>
+</main>
+<script type="application/json" id="archive">{"recorded_utc":"2026-12-26T16:41:24+00:00","source":"https://github.com/peng-weihan/SWE-QA-Bench/blob/c13deac7a0d99b0ca2e593e004c4739475785b08/Benchmark/pytest.jsonl#L34","model_requested":"gpt-6-luna","reasoning_effort":"medium","scope":"One public question, four curated notes, operator-defined dependencies. The graph change is deliberately injected by the harness, not by pytest.","query":"test_parse_from_file","before_link":["custom.pytest.test"],"after_link":["custom.pytest.test","custom.pytest.parser"],"old_pin":{"$group":"graph_changed"},"bindings":["parser@2","usage@1"],"change_after_finish":true,"first":{"status":"answered","reason":null,"refs":["parser@2/custom.pytest.parser","parser@2/custom.pytest.test","usage@1/custom.pytest.motivation","usage@1/custom.pytest.usage"],"delivered":["custom.pytest.parser","custom.pytest.test","custom.pytest.motivation","custom.pytest.usage"],"trace":[{"visible_groups":[],"context_chars":458,"elapsed_ms":3090,"input_tokens":395,"output_tokens":21,"action":"read_handoff","binding":"parser@2"},{"visible_groups":["parser@2"],"context_chars":744,"elapsed_ms":740,"input_tokens":540,"output_tokens":21,"action":"read_handoff","binding":"usage@1"},{"visible_groups":["parser@2","usage@1"],"context_chars":996,"elapsed_ms":2028,"input_tokens":660,"output_tokens":113,"action":"finish"}]},"second":{"status":"blocked","reason":"dependency_required","refs":[],"delivered":[],"trace":[{"visible_groups":[],"context_chars":584,"elapsed_ms":891,"input_tokens":430,"output_tokens":21,"action":"read_handoff","binding":"parser@2"},{"visible_groups":["parser@2"],"context_chars":870,"elapsed_ms":1530,"input_tokens":575,"output_tokens":21,"action":"read_handoff","binding":"usage@1"},{"visible_groups":["parser@2","usage@1"],"context_chars":1122,"elapsed_ms":1240,"input_tokens":695,"output_tokens":98,"action":"finish"}]},"focus":{"before":1,"after":1,"unchanged":true},"verified":true}</script>
+<script>
+"use strict";
+const byId=id=>document.getElementById(id);
+const run=JSON.parse(byId('archive').textContent);
+const labels=['查看目录','读到断言','提交引用','宿主复核'];
+let race=true, step=0;
+const text=(parent,tag,content,cls='')=>{const el=document.createElement(tag);el.textContent=content;el.className=cls;parent.appendChild(el);return el};
+const number=n=>n.toLocaleString('zh-CN');
+function draw(){
+ const data=race?run.second:run.first;
+ const check=step===3, changed=race&&check;
+ const log=data.trace[Math.min(step,2)];
+ const s=byId('story');s.replaceChildren();s.classList.toggle('deny',changed);
+ byId('base').setAttribute('aria-pressed',String(!race));byId('race').setAttribute('aria-pressed',String(race));
+ Array.from(byId('steps').children).forEach((b,i)=>b.setAttribute('aria-current',i===step?'step':'false'));
+ for(const k of ['parser','usage'])byId(k).classList.toggle('live',log.visible_groups.some(g=>g.startsWith(k+'@')));
+ byId('extra').setAttribute('visibility',changed?'visible':'hidden');
+ byId('caption').textContent=['仅目录 · 组名与键可见，事实值未加载','已读 1 组 · 解析规则与测试断言同时到达','已读 2 组 · 此时尚未改边',race?'两份交接之间新增了必须同组交付的要求':'两组复核通过，所引组完整交付'][step];
+ const titles=['目录里有四个键','测试究竟断言了什么？','两组都读了，可以交付吗？',race?'原交接缺了一项':'四条记录一起交付'];
+ const copy=['问题同时问测试在验证什么，以及为什么要把路径放进文件。'+(race?'第二次请求还带有上一轮的引用键，但没有历史对话正文。':'本轮没有旧引用，模型先选择 parser。'),'测试把路径写入文件，再检查解析出的列表。只有断言还解释不了需求动机，模型决定再读 usage。','模型已经返回 finish。它可以从读过的资料中提交引用。最终交付还要看宿主重新读取账本时，原交接是否完整。',race?'脚本在模型返回后追加 test → usage。parser 的授权清单没有 usage，另一组不能替它补签。终端没有返回正文，旧会话引用保留。':'宿主核对完整性、修订、来源和有效期，提交引用并展示两组原始笔记。会话表只留下引用，无聊天副本。'];
+ text(s,'p',check?'HOST / 最终检查':'API / 第 '+(step+1)+' 次决策','event');
+ text(s,'h2',titles[step]);text(s,'p',copy[step]);
+ const meters=text(s,'div','','stats');
+ const values=check?[[data.delivered.length,'交付条数'],[race?run.focus.before:0,'原会话版本'],[race?run.focus.after:run.focus.before,'新会话版本']]:[[log.context_chars,'动态字符'],[log.input_tokens,'输入 tokens'],[log.output_tokens,'输出 tokens']];
+ for(const [v,label] of values){const m=text(meters,'div','','metric');text(m,'strong',number(v));text(m,'span',label)}
+ text(s,'div',check?data.status+(data.reason?' / '+data.reason:''):log.action+(log.binding?' → '+log.binding:''),'mono call');
+ byId('previous').disabled=step===0;byId('next').textContent=check?'回到开头 ↺':'下一步 →';
+ byId('progress').textContent='0'+(step+1)+' / 04';
+}
+for(const [i,t] of labels.entries()){
+ const b=text(byId('steps'),'button','');text(b,'span','0'+(i+1),'n');text(b,'span',t);
+ b.onclick=()=>{step=i;draw()};
+}
+byId('base').onclick=()=>{race=false;draw()};byId('race').onclick=()=>{race=true;draw()};
+byId('previous').onclick=()=>{step=Math.max(0,step-1);draw()};byId('next').onclick=()=>{step=(step+1)%4;draw()};
+document.addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){step=Math.max(0,Math.min(3,step+(e.key==='ArrowLeft'?-1:1)));draw();e.preventDefault()}});
+byId('source').textContent=run.recorded_utc.slice(0,10)+' UTC · '+run.model_requested+' · '+run.reasoning_effort+' · 人工摘记 4 条';
+for(const [part,data] of [['首次',run.first],['第二次',run.second]]){
+ for(const [i,row] of data.trace.entries()){
+  const tr=text(byId('events'),'tr','');
+  for(const value of [part+' / '+(i+1),row.binding||row.action,row.context_chars,row.input_tokens,row.output_tokens,row.elapsed_ms])text(tr,'td',String(value));
+ }
+}
+draw();
+</script>
+</body>
+</html>

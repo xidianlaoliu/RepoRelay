@@ -1,15 +1,35 @@
 # RepoRelay · 带版本记忆的研发交接 Agent
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-2563eb)](pyproject.toml)
-[![Release](https://img.shields.io/badge/release-v0.7.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.7.0)
+[![Release](https://img.shields.io/badge/release-v0.8.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.8.0)
 [![Offline](https://img.shields.io/badge/demo-offline-475569)](#快速开始)
 [![Tests](https://img.shields.io/badge/tests-coverage-16803c)](tests/test_question_coverage.py)
 
-**一个问题里有两个需求。模型给了两条引用，怎么知道它有没有漏掉第二问？**
+**只搜到测试命令，怎样把运行条件也找齐？条件临时变了，已经生成的回答还能交付吗？**
 
 RepoRelay 是基于 [PaiCLI-Python](#项目来源) 二次开发的本机研发交接 Agent。开发者确认命令与运行限制，系统按版本保存。模型按需读取已授权的组，程序交付原始记录和同组条件。跨进程只保留上次引用，来源失效就停止交付。
 
-**v0.7.0 · 逐问查找与证据缺口检查。** 在同一个公开 pytest 问题上，模型一度把测试断言同时用来解释设计动机。现在可以按子问查找和引用。缺少引用，或某问的依据全部与其他问重合时，暂停自动交付，不写回会话。该规则发现结构风险，引用的语义仍需判断。
+**v0.8.0 · 按依赖装配上下文。** 同一条公开 pytest 查询，单搜只找到测试断言。登记 `requires` 后，系统把解析器依据一并找回。用户逐项确认后才能形成交接。真实问答回放中，第二次模型返回 `finish` 后，脚本增加了一条必需关系。程序拒绝过时的交接，返回 0 条正文，会话保持 v1。
+
+[快速开始](#快速开始) · [从一条依赖读懂整个流程](docs/依赖图与交接复核.md) · [下载交互回放](https://github.com/xidianlaoliu/RepoRelay/releases/download/v0.8.0/graph-replay.html) · [真实运行 JSON](docs/graph-run.json) · [设计与边界](docs/v0.8_contract.md)
+
+```mermaid
+flowchart LR
+    S[本机命中] --> P[补齐声明的依赖]
+    P --> R[人工核对并确认版本]
+    R --> G{前提仍成立吗}
+    G -->|是| A[完整交接]
+    G -->|否| B[暂停交付]
+    B --> D[本机定位阻塞点]
+    D --> P
+```
+
+单次回放用四条人工笔记和人为安排的关系变更来验证交付路径。已经外发的上下文无法收回。首次可写打开会升级旧账本，使用关系后请统一客户端版本，旧程序无法识别这些约束。
+
+<details>
+<summary>v0.7.0 · 逐问查找与证据缺口检查</summary>
+
+在同一个公开 pytest 问题上，模型一度把测试断言同时用来解释设计动机。现在可以按子问查找和引用。缺少引用，或某问的依据全部与其他问重合时，暂停自动交付，不写回会话。该规则发现结构风险，引用的语义仍需判断。
 
 [快速开始](#快速开始) · [下载交互回放](https://github.com/xidianlaoliu/RepoRelay/releases/download/v0.7.0/multi-replay.html) · [架构、记录和复现](docs/多问检索与证据缺口.md) · [真实调用 JSON](docs/multi-run.json)
 
@@ -28,6 +48,8 @@ flowchart LR
     F -->|失效、缺项或仅共享| X
     D -->|拒答| X
 ```
+
+</details>
 
 **v0.6.0 · 关联查找。** 通过 [discover](docs/关联交接检索.md) 找到候选交接，再按指定版本读取完整条件。参见[目录与换版记录](docs/discovery-run.json)。
 
@@ -117,6 +139,19 @@ rr_case ask "$parts" --multi --handoff parser@1 --handoff usage@1 --json
 
 这里手工指定了两份交接，本机未发出模型请求。真实示例中，词法检索两问都命中了 parser，加入本地 BGE 才找回 usage。模型拆题另用 `split --openai`，只发送问题本身。[查看两种授权范围下的实际行为](docs/多问检索与证据缺口.md)。
 
+### 让一个只含测试名的查询带回解析器依据
+
+沿用上面的临时项目。添加关系会要求重新审核原有的 `parser@1`，建议在逐问演示之后执行。
+
+```bash
+rr_case brief test_parse_from_file
+rr_case link requires custom.pytest.test@1 custom.pytest.parser@1 --expect 0
+rr_case brief test_parse_from_file
+rr_case plan --source custom.pytest.test@1
+```
+
+第二次 `brief` 可看到补回的记录及其用途。用 `rr_case diagnose --handoff parser@1` 查看旧交接失效原因。它会退出 1，预期为 `graph_changed`。[继续核对和重新确认](docs/依赖图与交接复核.md)。
+
 ### 如何读懂 demo 的输出
 
 演示使用临时数据库，模拟一次人工复核。先看搜索为什么漏掉限制，再观察三次交接状态。
@@ -191,8 +226,8 @@ flowchart LR
     D --> F[按键取最新修订并检查有效性]
     D --> E[批量取各键最新修订并筛选]
     E --> G[BM25 与可选 BGE]
-    G --> H[RRF 融合与完整条目预算]
-    H --> I[可选本地模型选键]
+    G --> H[RRF 融合、依赖补全与整包预算]
+    H -->|独立事实| I[可选本地模型选键]
     F --> J[有效时给出正文和出处，否则说明原因]
     H --> J
     I --> J
@@ -216,6 +251,12 @@ flowchart LR
 生命周期设计借鉴 [MemFSM，EMNLP 2026 主会](https://aclanthology.org/2026.emnlp-main.260/)对事件更新与时间到期的区分，以及 [APEX-MEM，ACL 2026 主会](https://aclanthology.org/2026.acl-long.749/)对事实、时间和来源的组织。现有确认键与 SQLite 事务足够承载这一层关系。生命周期规则本身不依赖外部模型，也不会自动恢复权限。[设计取舍与边界](docs/时效与历史解释.md#3-从论文读到-python)
 
 ## 验证本次改动
+
+v0.8.0 覆盖[关系写入](tests/test_relay_relations.py)、[依赖展开](tests/test_relay_graph.py)、[旧库升级](tests/test_relay_graph_schema.py)、[预览与装配](tests/test_graph_assembly.py)、[推理中改边与真实 MCP 连接](tests/test_graph_delivery.py)、[本机诊断](tests/test_graph_review.py)。
+
+```bash
+uv run --frozen --extra dev --inexact python -m pytest -o addopts= -q --tb=short tests/test_relay_graph*.py tests/test_relay_relations.py tests/test_graph_*.py
+```
 
 v0.7.0 增加[多问检索](tests/test_discovery_multi.py)、[逐问交付](tests/test_question_coverage.py)与[原文分行及命令行](tests/test_multi_cli.py)检查。测试验证程序边界，效果记录来自一道公开原题与四条人工摘记，未测整体准确率。
 

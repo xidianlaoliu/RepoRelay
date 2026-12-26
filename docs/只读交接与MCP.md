@@ -1,5 +1,7 @@
 # 把一份交接交给 Agent，为什么工具故意不接收参数？
 
+**v0.8 补充**　服务端交付前会复核本组依赖和互斥关系。诊断仅在本机执行。MCP 保证的是返回包完整，接收端仍可能压缩或截断工具消息。关键条件必须在实际使用时重查，不能只依赖客户端保存的聊天历史。[复核演示](依赖图与交接复核.md)
+
 [项目首页](../README.md) · [命令手册](使用手册.md) · [只读服务源码](../src/paicli/relay/bridge.py) · [真实协议回归](../tests/test_relay_bridge.py)
 
 v0.4.0 提供单独的本机 MCP 服务。操作人指定项目、标签、环境和一份已确认的交接版本。兼容的客户端通过标准输入输出调用 `read_project_handoff`。这项工具只读整份有效交接，**不提供任意搜索、历史读取、写入、恢复或命令执行**。
@@ -108,10 +110,10 @@ PaiCLI-Python 从[用户或项目的 MCP 配置](../src/paicli/mcp/config.py#L25
 
 ## 4. 沿源码查一次请求
 
-1. [命令行入口](../src/paicli/relay/cli.py#L202) 接收启动配置。[Binding.parse](../src/paicli/relay/handoff.py#L190) 只接受明确版本，拒绝通配符。预算限定为 256–6000 个字符。
-2. [账本连接](../src/paicli/relay/store.py#L85) 用 SQLite URI 模式 `mode=ro` 并启用 `query_only`。该路径不进行建库和迁移。仅把工具标成 readOnlyHint 无法保证数据库不被写入。
+1. [命令行入口](../src/paicli/relay/cli.py#L223) 接收启动配置。[Binding.parse](../src/paicli/relay/handoff.py#L239) 只接受明确版本，拒绝通配符。预算限定为 256–6000 个字符。
+2. [账本连接](../src/paicli/relay/store.py#L91) 用 SQLite URI 模式 `mode=ro` 并启用 `query_only`。该路径不进行建库和迁移。仅把工具标成 readOnlyHint 无法保证数据库不被写入。
 3. [build_server](../src/paicli/relay/bridge.py#L52) 只列一个工具，声明不接收额外字段。实际处理也检查工具名和空对象。空对象约束独立验证，拒绝时不回显外来键名。
-4. [resolve](../src/paicli/relay/handoff.py#L111) 在同一事务里先校验交接修订，再检查所有来源的头版本、期限和依据指纹。复用已存在的整组校验，不创建一份容易变旧的副本。
+4. [resolve](../src/paicli/relay/handoff.py#L163) 在同一事务里先校验交接修订，再检查所有来源的头版本、期限和依据指纹。复用已存在的整组校验，不创建一份容易变旧的副本。
 5. [封装正文](../src/paicli/relay/bridge.py#L27) 将整份工具文本序列化为单个 JSON 文本块，标记为 `untrusted-data`、`reference_only`。尖括号转义，避免伪造外层标签。超过预算就拒绝，不能把限制裁掉。该预算按 Python 字符计算，不包含最外层 JSON-RPC 封包，不能当作模型 Token 预算。
 
 ## 5. 收到错误时保留哪些信息？
