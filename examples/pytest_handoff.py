@@ -61,9 +61,11 @@ GROUPS = {
 }
 
 
-def prepare(root: Path) -> None:
+def prepare(root: Path, *, db: Path | None = None) -> None:
     root.mkdir(mode=0o700)
-    ledger = Ledger(Path.home() / ".reporelay" / "decisions.db", root, "dev", environment="local")
+    ledger = Ledger(
+        db or Path.home() / ".reporelay" / "decisions.db", root, "dev", environment="local"
+    )
     for group, notes in GROUPS.items():
         refs = {}
         for name, text, source in notes:

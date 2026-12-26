@@ -1,0 +1,117 @@
+{
+  "recorded_utc": "2026-12-26T16:41:24+00:00",
+  "source": "https://github.com/peng-weihan/SWE-QA-Bench/blob/c13deac7a0d99b0ca2e593e004c4739475785b08/Benchmark/pytest.jsonl#L34",
+  "model_requested": "gpt-6-luna",
+  "reasoning_effort": "medium",
+  "scope": "One public question, four curated notes, operator-defined dependencies. The graph change is deliberately injected by the harness, not by pytest.",
+  "query": "test_parse_from_file",
+  "before_link": [
+    "custom.pytest.test"
+  ],
+  "after_link": [
+    "custom.pytest.test",
+    "custom.pytest.parser"
+  ],
+  "old_pin": {
+    "$group": "graph_changed"
+  },
+  "bindings": [
+    "parser@2",
+    "usage@1"
+  ],
+  "change_after_finish": true,
+  "first": {
+    "status": "answered",
+    "reason": null,
+    "refs": [
+      "parser@2/custom.pytest.parser",
+      "parser@2/custom.pytest.test",
+      "usage@1/custom.pytest.motivation",
+      "usage@1/custom.pytest.usage"
+    ],
+    "delivered": [
+      "custom.pytest.parser",
+      "custom.pytest.test",
+      "custom.pytest.motivation",
+      "custom.pytest.usage"
+    ],
+    "trace": [
+      {
+        "visible_groups": [],
+        "context_chars": 458,
+        "elapsed_ms": 3090,
+        "input_tokens": 395,
+        "output_tokens": 21,
+        "action": "read_handoff",
+        "binding": "parser@2"
+      },
+      {
+        "visible_groups": [
+          "parser@2"
+        ],
+        "context_chars": 744,
+        "elapsed_ms": 740,
+        "input_tokens": 540,
+        "output_tokens": 21,
+        "action": "read_handoff",
+        "binding": "usage@1"
+      },
+      {
+        "visible_groups": [
+          "parser@2",
+          "usage@1"
+        ],
+        "context_chars": 996,
+        "elapsed_ms": 2028,
+        "input_tokens": 660,
+        "output_tokens": 113,
+        "action": "finish"
+      }
+    ]
+  },
+  "second": {
+    "status": "blocked",
+    "reason": "dependency_required",
+    "refs": [],
+    "delivered": [],
+    "trace": [
+      {
+        "visible_groups": [],
+        "context_chars": 584,
+        "elapsed_ms": 891,
+        "input_tokens": 430,
+        "output_tokens": 21,
+        "action": "read_handoff",
+        "binding": "parser@2"
+      },
+      {
+        "visible_groups": [
+          "parser@2"
+        ],
+        "context_chars": 870,
+        "elapsed_ms": 1530,
+        "input_tokens": 575,
+        "output_tokens": 21,
+        "action": "read_handoff",
+        "binding": "usage@1"
+      },
+      {
+        "visible_groups": [
+          "parser@2",
+          "usage@1"
+        ],
+        "context_chars": 1122,
+        "elapsed_ms": 1240,
+        "input_tokens": 695,
+        "output_tokens": 98,
+        "action": "finish"
+      }
+    ]
+  },
+  "focus": {
+    "before": 1,
+    "after": 1,
+    "unchanged": true
+  },
+  "verified": true
+}
