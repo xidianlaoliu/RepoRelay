@@ -4,6 +4,11 @@ This file tracks the Python port against the existing Java and TypeScript implem
 
 ## RepoRelay extension
 
+RepoRelay v0.6.0 adds [local handoff discovery](关联交接检索.md). `discover`
+ranks facts from eligible groups, rechecks the original revisions and returns
+only versioned matches. `handoff NAME --revision R` refuses a changed binding.
+Neither command sends a model request or changes the upstream chat flow.
+
 RepoRelay v0.5.0 adds [pinned handoff questions](交接问答.md). By default,
 `reporelay ask` only previews locally. Explicit `--openai` enables a separate
 Responses tool loop, with optional reference-only session state and a final

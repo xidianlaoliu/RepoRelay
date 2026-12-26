@@ -1,0 +1,112 @@
+{
+  "version": "0.6.0",
+  "question_source": "examples/pytest_handoff.py (QUESTION)",
+  "report": {
+    "original_bm25": {
+      "status": "found",
+      "candidates": [
+        {
+          "binding": "parser@1",
+          "matches": {
+            "custom.pytest.test": 1,
+            "custom.pytest.parser": 1
+          }
+        }
+      ]
+    },
+    "original_bge_rrf": {
+      "status": "found",
+      "candidates": [
+        {
+          "binding": "parser@1",
+          "matches": {
+            "custom.pytest.test": 1,
+            "custom.pytest.parser": 1
+          }
+        }
+      ]
+    },
+    "symbol": {
+      "status": "found",
+      "candidates": [
+        {
+          "binding": "parser@1",
+          "matches": {
+            "custom.pytest.test": 1
+          }
+        }
+      ]
+    },
+    "project": {
+      "status": "found",
+      "candidates": [
+        {
+          "binding": "usage@1",
+          "matches": {
+            "custom.pytest.usage": 1,
+            "custom.pytest.motivation": 1
+          }
+        },
+        {
+          "binding": "parser@1",
+          "matches": {
+            "custom.pytest.parser": 1,
+            "custom.pytest.test": 1
+          }
+        }
+      ]
+    },
+    "review": {
+      "name": "parser",
+      "revision": 1,
+      "references": {
+        "custom.pytest.parser": 1,
+        "custom.pytest.test": 1
+      },
+      "status": "ready"
+    },
+    "ask_preview": {
+      "status": "preview",
+      "records": [],
+      "trace": [],
+      "catalog": {
+        "parser@1": [
+          "custom.pytest.parser",
+          "custom.pytest.test"
+        ]
+      },
+      "previous_refs": [],
+      "initial_chars": 397,
+      "all_chars": 683
+    },
+    "retired": "parser v2 已撤销，来源保持不变",
+    "rebuilt": "parser v3 已确认",
+    "stale_selection": {
+      "name": "parser",
+      "environment": "local",
+      "revision": 3,
+      "status": "blocked",
+      "records": [],
+      "references": {},
+      "reasons": {
+        "$group": "handoff_changed"
+      }
+    },
+    "rediscovered": {
+      "status": "found",
+      "candidates": [
+        {
+          "binding": "parser@3",
+          "matches": {
+            "custom.pytest.test": 1
+          }
+        }
+      ]
+    },
+    "changed_companion": {
+      "status": "empty",
+      "reason": "no_match",
+      "candidates": []
+    }
+  }
+}

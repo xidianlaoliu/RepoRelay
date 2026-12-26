@@ -73,6 +73,8 @@ def _show_handoff(result: dict) -> None:
     if result["status"] == "ready":
         for item in result["records"]:
             print(f"  [{item['key']} v{item['version']} · {item['source']}] {item['value']}")
+    elif result["reasons"].get("$group") == "handoff_changed":
+        print("  交接已换版，未显示新版本内容。请重新 discover 并核对版本。")
     elif result["status"] == "missing":
         print("  当前范围没有此交接，或它已撤销。")
     else:
@@ -140,7 +142,7 @@ def main() -> None:
     )
     parser.add_argument("--project", type=Path, default=Path.cwd(), help="项目根目录")
     parser.add_argument("--profile", default="local", help="本地逻辑分区，不提供账号认证")
-    parser.add_argument("--version", action="version", version="RepoRelay 0.5.0")
+    parser.add_argument("--version", action="version", version="RepoRelay 0.6.0")
     parser.add_argument(
         "--env", choices=ENVIRONMENTS, default="shared", help="独立的约定范围，默认 shared"
     )
@@ -155,6 +157,7 @@ def main() -> None:
     sub.add_argument("name")
     sub.add_argument("--budget", type=int, default=1200)
     sub.add_argument("--json", action="store_true")
+    sub.add_argument("--revision", type=int, help="仅在当前交接仍是指定修订时读取")
     sub = actions.add_parser("retire", help="撤销交接，保留原始事实")
     sub.add_argument("name")
     sub.add_argument("--expect", type=int, required=True)
@@ -212,6 +215,12 @@ def main() -> None:
     sub.add_argument("--model", default="gpt-6-luna")
     sub.add_argument("--json", action="store_true")
     actions.add_parser("clear-session", help="清空引用并使在途写回失效").add_argument("session")
+    sub = actions.add_parser("discover", help="本地查找已确认的交接，只显示版本和命中键")
+    sub.add_argument("question")
+    sub.add_argument("--limit", type=int, default=4, help="最多推荐几组，默认 4")
+    sub.add_argument("--budget", type=int, default=1200, help="每组完整证据的字符上限")
+    sub.add_argument("--bge", type=Path, help="本地 BGE 路径，启用混合检索")
+    sub.add_argument("--json", action="store_true")
     args = parser.parse_args()
     if args.action == "demo":
         if args.handoff:
@@ -225,13 +234,16 @@ def main() -> None:
             args.project,
             args.profile,
             environment=args.env,
-            read_only=args.action == "serve"
+            read_only=args.action in {"serve", "discover"}
+            or (args.action == "handoff" and args.revision is not None)
             or (args.action == "ask" and not (args.openai and args.session is not None)),
         )
         if args.action == "serve":
             from .bridge import Binding, serve
 
             asyncio.run(serve(store, Binding.parse(args.handoff, args.budget)))
+        elif args.action == "discover":
+            _discover(store, args)
         elif args.action == "ask":
             _ask(store, args)
         elif args.action == "clear-session":
@@ -245,7 +257,7 @@ def main() -> None:
             rev = retire(store, args.name, expected=args.expect)
             print(f"{args.name} v{rev} 已撤销，来源保持不变")
         elif args.action == "handoff":
-            result = resolve(store, args.name, budget=args.budget)
+            result = resolve(store, args.name, budget=args.budget, expected_revision=args.revision)
             if args.json:
                 print(json.dumps(result, ensure_ascii=False, indent=2))
             else:
@@ -385,3 +397,33 @@ _HINTS = {
     "source_changed": "来源文件已变化，请核对原文并重新确认交接。",
     "possible_secret": "可能包含凭据，请检查问题和各组内容。",
 }
+
+
+def _discover(store: Ledger, args: argparse.Namespace) -> None:
+    from .discovery import discover
+
+    result = discover(
+        store, args.question, budget=args.budget, limit=args.limit, model_dir=args.bge
+    )
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    elif result["status"] == "found":
+        print("本地候选 · 请核对版本和完整内容后再选择，不会自动发送给模型。")
+        for item in result["candidates"]:
+            binding = item["binding"]
+            name, rev = binding.split("@")
+            keys = ", ".join(f"{key}@{version}" for key, version in item["matches"].items())
+            print(f"  {binding} · 命中 {keys}")
+            print(f"    同一范围内查看  handoff {name} --revision {rev} --budget {args.budget}")
+    elif result.get("reason") == "ranking_failed":
+        print("本地排序失败，请核对 FTS5 支持及所指定的 BGE 权重和依赖。")
+    elif result["status"] == "unavailable":
+        print("交接账本不可用。请检查账本是否存在并可读。")
+    elif result["reason"] == "changed":
+        print("候选在检索期间已失效，请重新查找。")
+    elif result["reason"] == "no_eligible_groups":
+        print("当前范围和预算下没有可完整读取的交接。请核对环境、来源和预算。")
+    else:
+        print("没有匹配的交接，请更换关键词。")
+    if result["status"] != "found":
+        raise SystemExit(1)

@@ -158,6 +158,11 @@ def resolve_in_snapshot(
     size = len("\n".join(map(_serialize, records)))
     if size > budget:
         reasons["$group"] = "budget"
+    # 文件核对和序列化都需要时间，第一条记录可能在检查最后一条时到期。
+    now = ledger.clock()
+    for record in records:
+        if record.get("expires_at", float("inf")) <= now:
+            reasons[record["key"]] = "expired"
     if reasons:
         result.update(status="blocked", reasons=reasons)
     else:

@@ -108,7 +108,7 @@ PaiCLI-Python 从[用户或项目的 MCP 配置](../src/paicli/mcp/config.py#L25
 
 ## 4. 沿源码查一次请求
 
-1. [命令行入口](../src/paicli/relay/cli.py#L199) 接收启动配置。[Binding.parse](../src/paicli/relay/handoff.py#L185) 只接受明确版本，拒绝通配符。预算限定为 256–6000 个字符。
+1. [命令行入口](../src/paicli/relay/cli.py#L202) 接收启动配置。[Binding.parse](../src/paicli/relay/handoff.py#L190) 只接受明确版本，拒绝通配符。预算限定为 256–6000 个字符。
 2. [账本连接](../src/paicli/relay/store.py#L85) 用 SQLite URI 模式 `mode=ro` 并启用 `query_only`。该路径不进行建库和迁移。仅把工具标成 readOnlyHint 无法保证数据库不被写入。
 3. [build_server](../src/paicli/relay/bridge.py#L52) 只列一个工具，声明不接收额外字段。实际处理也检查工具名和空对象。空对象约束独立验证，拒绝时不回显外来键名。
 4. [resolve](../src/paicli/relay/handoff.py#L111) 在同一事务里先校验交接修订，再检查所有来源的头版本、期限和依据指纹。复用已存在的整组校验，不创建一份容易变旧的副本。

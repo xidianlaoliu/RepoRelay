@@ -1,19 +1,23 @@
 # RepoRelay · 带版本记忆的研发交接 Agent
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-2563eb)](pyproject.toml)
-[![Release](https://img.shields.io/badge/release-v0.5.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.5.0)
+[![Release](https://img.shields.io/badge/release-v0.6.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.6.0)
 [![Offline](https://img.shields.io/badge/demo-offline-475569)](#快速开始)
-[![Tests](https://img.shields.io/badge/tests-lifecycle-16803c)](tests/test_relay_lifecycle.py)
+[![Tests](https://img.shields.io/badge/tests-discovery-16803c)](tests/test_discovery.py)
 
 **昨天的规范改了，今天追问“刚才那条命令有什么限制”时，Agent 还能沿用旧答案吗？**
 
 RepoRelay 面向本机研发交接。通过 `ask` 向模型开放明确确认的几组资料。模型先看目录，再按需查阅，最后给出引用或拒答。程序交付已核对的原文与同组条件。跨进程追问只保留上次引用，来源失效就停止交付。基于 [PaiCLI-Python](#项目来源) 二次开发。
 
-[五分钟上手](#快速开始) · [真实调用与复现](docs/交接问答.md) · [逐步回放，下载 HTML 后打开](docs/pytest-replay.html) · [API 用量与决策轨迹](docs/pytest-run.json)
+**v0.6.0 · 只记得一条命令，也能找回配套限制。** `discover` 在已确认的交接里检索，返回候选名称、版本和命中键。开发者按版本打开整组。即使命令的文字没变，交接已换版时旧选择也会停止。这个过程在本机完成，不需要 API Key。
+
+[关联交接的架构与复现](docs/关联交接检索.md) · [实测目录与换版记录](docs/discovery-run.json) · [五分钟上手](#快速开始) · [真实调用与复现](docs/交接问答.md) · [逐步回放，下载 HTML 后打开](docs/pytest-replay.html) · [API 用量与决策轨迹](docs/pytest-run.json)
 
 ```mermaid
 flowchart LR
-    A["本轮指定交接版本"] --> B{"核对最新来源和旧引用"}
+    U["discover · 仅在本机查候选"] --> V["按版本查看整组，人工选择"]
+    V --> A["本轮指定交接版本"]
+    A --> B{"核对最新来源和旧引用"}
     B -->|通过| C["模型先看目录"]
     C --> D{"读新组、引用或拒答"}
     D -->|读一组| E["复核后重建上下文"]
@@ -80,15 +84,20 @@ uv sync --frozen --extra dev --python 3.12
 uv run --frozen reporelay demo --handoff
 ```
 
-想看 v0.5.0 的问答入口，在仓库根目录运行以下命令。默认仅预览，不安装云端 SDK，不发送问题。示例在临时 HOME 中创建笔记和账本。
+在仓库根目录再试一次“只知道测试名”的交接。演示把公开 pytest 资料的四条人工摘记放进临时 HOME。下列命令不访问模型服务。
 
 ```bash
 source .venv/bin/activate
 demo_home=$(mktemp -d)
 HOME="$demo_home" python examples/pytest_handoff.py "$demo_home/pytest-case"
-HOME="$demo_home" reporelay --project "$demo_home/pytest-case" --profile dev --env local \
-  ask '这个测试具体断言了什么？' --handoff parser@1 --handoff usage@1
+rr_case() { HOME="$demo_home" reporelay --project "$demo_home/pytest-case" --profile dev --env local "$@"; }
+
+rr_case discover test_parse_from_file --json
+rr_case handoff parser --revision 1
+rr_case ask '这个测试具体断言了什么？' --handoff parser@1
 ```
+
+第一步只命中 `custom.pytest.test`，返回候选 `parser@1`。第二步读取通过复核的两条记录，包括没有直接命中的解析器配置。第三步在本地预览模型可见范围。如果要查 pytest 的其他交接，试试 `rr_case discover pytest`。[复现一次旧版本被拒绝的过程](docs/关联交接检索.md)。
 
 [继续用公开原题运行真实问答](docs/交接问答.md)。仅在选择 `--openai` 且安装 `agent` 可选依赖后联网。请先审查问题、目录和可能发送的全部事实。支持 `--session` 与 `clear-session`，不保存对话正文。暂不需要模型时，直接使用 `handoff`。
 
@@ -175,6 +184,7 @@ flowchart LR
 
 | 问题 | 设计取舍 | 源码 |
 |---|---|---|
+| 不知道交接名称 | 已确认的事实按键和修订反查整组，按组去重后重新核对，只限制最终返回的组数 | [关联查找](src/paicli/relay/discovery.py) |
 | 新终端如何追问，同时避免沿用旧答案 | 上次引用只能帮助理解问题，每次显式授权。等待模型时不锁数据库，交付前重验，清空会话也升版 | [问答循环](src/paicli/relay/agent.py) · [会话引用](src/paicli/relay/focus.py) |
 | 只让客户端读一个已确认的版本 | 使用 MCP 官方 Python SDK，启动时固定范围，按调用复核，禁止任意换键或读取历史 | [只读服务](src/paicli/relay/bridge.py) |
 | 旧约定可供解释，当前是否还能用 | 独立记录更新和时间维度。临时覆盖的到期只开放复核，恢复后仍需重新绑定交接 | [生命周期规则](src/paicli/relay/lifecycle.py) |
@@ -190,6 +200,8 @@ flowchart LR
 
 ## 验证本次改动
 
+v0.6.0 新增[关联查找回归](tests/test_discovery.py)和[命令行联调](tests/test_discover_cli.py)。测试覆盖分区隔离、换版和撤销、共用一条事实的多个组、整组预算及核对中途到期。[公开问题实测](docs/discovery-run.json)同时保留了一次未找齐所有相关组的情况。
+
 v0.5.0 增加交接问答与可清空的跨进程引用。[问答与授权回归](tests/test_relay_agent.py)用受控动作检查程序的约束。[SQLite 并发测试](tests/test_relay_focus.py)验证两个写入者只有一个能按同一版本提交。
 
 v0.4.1 收窄了单键查询。查询一条约定时，SQLite 只返回该键的最新修订。整组交接仍在同一事务内逐项核对，开放检索仍在排序后复查。[为什么保留三条读取路径](docs/设计与选型.md#查一个键为什么不用取全组)
@@ -197,7 +209,7 @@ v0.4.1 收窄了单键查询。查询一条约定时，SQLite 只返回该键的
 在同步了开发依赖的项目根目录运行以下命令。覆盖单键读取范围、到期边界、证据变化、跨环境隔离、操作重试、并发确认和整组重新绑定。无需模型或外部服务。
 
 ```bash
-uv run --frozen python -m pytest tests/test_relay_agent.py tests/test_relay_focus.py tests/test_relay_release.py tests/test_relay_lifecycle.py tests/test_handoff.py tests/test_relay_bridge.py
+uv run --frozen --extra dev python -m pytest tests/test_discovery.py tests/test_discover_cli.py tests/test_relay_agent.py tests/test_relay_focus.py tests/test_relay_release.py tests/test_relay_lifecycle.py tests/test_handoff.py tests/test_relay_bridge.py
 ```
 
 ## 历史评测结果
