@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>两问都命中了，为什么还要复核？ · RepoRelay</title>
+<style>
+:root{--ink:#163136;--sub:#52686c;--teal:#006d5e;--mint:#e4f4ed;--line:#d8e3de;--rust:#9d401d;--sand:#fff0de;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7f4;color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+header,main,footer{width:min(1136px,92%);margin:auto}
+h1,h2,h3,p{margin:0}
+header,.brand,.heading,.switch,.metric,.tags,.hint,.notehead,nav{display:flex;align-items:center;gap:10px}
+header,.heading,.metric{justify-content:space-between}
+header{min-height:64px;border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:18px;letter-spacing:-.4px}
+.brand small{font-weight:500;color:var(--sub);font-size:14px;padding-left:12px;border-left:1px solid #bfceca}
+.stamp{font-size:13px;color:var(--sub)}
+code,.num{font: .93em/1.5 var(--mono);font-variant-numeric:tabular-nums}
+h1{font-size:clamp(25px,3vw,36px);line-height:1.35;letter-spacing:-.8px;margin:24px 0 6px}
+.lead{font-size:16px;color:var(--sub)}
+h2{display:flex;align-items:center;gap:10px;font-size:20px;line-height:1.45}
+h2 .num{font-size:13px;letter-spacing:.5px;color:var(--teal);font-weight:700}
+h3{font-size:17px}
+button,summary,a{cursor:pointer;touch-action:manipulation}
+button{font:inherit;color:inherit;background:none;border:0;padding:0}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #ce742d;outline-offset:3px}
+a,summary{color:var(--teal);text-underline-offset:4px}
+summary{font-size:14px;font-weight:550;width:fit-content}
+.muted{color:var(--sub);font-size:13px}
+.split{margin:22px 0 18px}
+.questions,.compare,.records{display:grid;grid-template-columns:1fr 1fr;min-width:0}
+.questions{margin-top:11px;gap:20px}
+.question{display:flex;gap:11px;align-items:baseline;border-left:3px solid #7cb9a9;padding:3px 0 3px 14px}
+.question b{flex:none;color:var(--teal);font:600 15px var(--mono)}
+.question p{font-weight:550;font-size:16px}
+#english{margin-top:10px}
+#english p{margin-top:6px;font:15px/1.5 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+#english b{font:600 13px var(--mono);margin-right:6px;color:var(--teal)}
+.frame{overflow:hidden;border-radius:15px;background:white;box-shadow:0 4px 18px #102b2710,0 0 0 1px var(--line)}
+.compare>section{padding:23px 26px 20px;min-width:0}
+.compare>section+section{border-left:1px solid var(--line)}
+.switch{gap:3px;padding:4px;border-radius:10px;background:#eaf0ed;margin:14px 0 9px}
+.switch button{flex:1;min-height:39px;border-radius:7px;font-size:14px;font-weight:600;color:var(--sub);padding:5px 2px}
+.switch button:hover{background:#f8fcfa}
+.switch [aria-pressed=true],.switch [aria-pressed=true]:hover{color:#fff;background:var(--teal);box-shadow:0 1px 2px #102b2720}
+.guidance{font-size:13px;color:var(--sub);margin:5px 0 13px}
+.cell{display:grid;grid-template-columns:82px 1fr;align-items:center;gap:10px 14px;border-top:1px solid var(--line);min-height:73px;padding:9px 0}
+.cell b{display:block;font-size:14px}
+.cell small{color:var(--teal);font:12px var(--mono)}
+.link{display:flex;align-items:baseline;gap:10px;font-size:14px;flex-wrap:wrap}
+.link code{font-weight:600}
+.link+.link{margin-top:5px}
+.link span{font:13px var(--mono);color:var(--sub)}
+.link span:before{content:"← ";color:#77918d}
+#results .cell:only-child{min-height:146px}
+.tags{flex-wrap:wrap;gap:6px}
+.tags code{display:inline-block;background:var(--mint);color:var(--teal);border-radius:5px;padding:4px 7px;font-size:13px}
+.tags .shared{background:var(--sand);color:var(--rust);font-weight:600}
+.explain{border-top:1px solid var(--line);padding-top:13px;font-size:14px;line-height:1.7;color:#365358}
+.explain strong{color:var(--teal)}
+.explain .alert{color:var(--rust)}
+.verdict{background:#142f33;color:white;padding:23px 26px;display:grid;grid-template-columns:minmax(0,1fr) 275px;align-items:center;gap:35px}
+.status{color:#9fe2ca;font:600 14px/1.5 var(--mono)}
+.review .status{color:#ffbf8d}
+.verdict h3{font-size:23px;margin:4px 0 6px}
+.verdict p{font-size:14px;color:#d3e3df;max-width:710px}
+.numbers{padding-left:25px;border-left:1px solid #446568}
+.metric{color:#cce0dc;font-size:14px;padding:4px 0}
+.metric b{color:#fff;font-size:16px}
+#session{color:var(--sub);font-size:14px;padding:14px 25px}
+#session code{color:var(--teal)}
+#evidence{padding:8px 25px 24px}
+.records{gap:23px;margin-top:10px}
+.group{border-top:1px solid var(--line);padding-top:10px}
+.group h3 code{font-weight:650;color:var(--teal)}
+.record{margin:10px 0}
+.notehead{flex-wrap:wrap;gap:8px}
+.notehead span{font-size:12px;padding:1px 7px;color:var(--teal);background:var(--mint);border-radius:5px}
+.notehead .supplement{color:#85511b;background:var(--sand)}
+.notehead code{font-size:13px}
+.record p{font-size:14px;margin-top:5px}
+.hint{align-items:flex-start;padding:13px 1px;color:var(--sub);font-size:13px}
+.hint b{flex:none;color:var(--ink)}
+#requests{border-top:1px solid var(--line);padding:15px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid var(--line);padding:8px 6px}
+td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}
+th{color:var(--sub);font-size:13px}
+footer{border-top:1px solid var(--line);padding:14px 0 30px;color:var(--sub);font-size:13px}
+footer p+p{margin-top:5px}
+nav{gap:21px;margin-top:10px}
+@media(max-width:950px){
+ .compare>section{padding:19px 17px}
+ .cell{grid-template-columns:69px 1fr;gap:7px}
+ .tags code{font-size:12px}
+ .heading{flex-wrap:wrap;gap:5px}
+ .verdict{grid-template-columns:1fr 215px;gap:20px}
+ .numbers{padding-left:17px}
+ .switch button{font-size:13px}
+}
+@media(max-width:760px){
+ header{min-height:53px}
+ .brand{font-size:16px;gap:7px}
+ .brand small{font-size:12px;padding-left:8px}
+ .stamp{font-size:11px}
+ h1{margin-top:17px;letter-spacing:-.5px}
+ .lead{font-size:14px}
+ .questions,.compare,.verdict,.records{grid-template-columns:1fr}
+ .questions{gap:7px;margin-top:10px}
+ .question{padding-left:10px;gap:8px}.question p,.question b{font-size:14px}
+ .split{margin:16px 0 13px}
+ .split .muted{font-size:12px}
+ h2{font-size:18px}
+ .compare>section{padding:16px}
+ .compare>section+section{border-left:0;border-top:1px solid var(--line)}
+ .switch{margin:11px 0 6px}
+ .switch button{font-size:14px}
+ .guidance{margin-bottom:9px;font-size:12px}
+ .cell{min-height:60px;padding:9px 0}
+ #results .cell:only-child{min-height:71px}
+ .link{gap:2px 6px}.link code,.link span{font-size:12px}
+ .explain{font-size:13px;padding-top:10px}
+ .verdict{padding:18px 16px;gap:12px}
+ .verdict h3{font-size:20px}
+ .numbers{padding:9px 0 0;border-top:1px solid #436468;border-left:0;display:flex;justify-content:space-between}
+ .metric{flex-direction:column;gap:0;align-items:flex-start;font-size:12px}
+ .metric b{font-size:14px}
+ #session{padding:13px 16px;font-size:13px}
+ #evidence{padding:5px 16px 12px}.records{gap:6px}
+ .hint{gap:6px}
+ #requests summary{font-size:13px}
+ table{font-size:12px;line-height:1.5;table-layout:fixed}.verdict h3{font-size:18px}
+ td,th{padding:7px 3px}th{font-size:11px}
+ td:nth-child(2),th:nth-child(2){width:25%}
+ td:nth-child(3),th:nth-child(3){width:32%}
+ #requests td:nth-child(6),#requests th:nth-child(6){display:none}
+ .notehead code{font-size:12px}
+}
+@media(max-width:420px){
+ .brand small{display:none}
+ h1{font-size:clamp(20px,5.45vw,23px)}
+ .switch button{font-size:13px}
+ .compare .heading .muted{display:none}
+ .tags code{font-size:11.5px}
+ .link span{font-size:11.5px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#007667"/><path d="M7 11h17l-5-5M25 21H8l5 5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>RepoRelay <small>多问检索 · 实测回放</small></div>
+  <span class="stamp"><code>v0.7.0</code>　离线阅读</span>
+</header>
+<main>
+  <h1>两问都命中了，为什么还要复核？</h1>
+  <p class="lead">用一道 pytest 原题，跟踪检索命中、模型引用和程序交付。先看第二问找到了什么，再切换授权范围。</p>
+  <section class="split">
+    <div class="heading"><h2><span class="num">01</span>自动拆题</h2><span class="muted">模型拆分一次，后续沿用同一结果 · 以下为中文释义</span></div>
+    <div class="questions">
+      <div class="question"><b>q1</b><p>为什么要测试解析器能否读入 <code>@</code> 指定的参数文件？</p></div>
+      <div class="question"><b>q2</b><p>测试路径写进文件，比直接列在命令行好在哪？</p></div>
+    </div>
+    <details id="english"><summary>查看英文原题与实际分行</summary>
+      <div id="parts"></div>
+      <p class="muted">程序核对原文、顺序和分行边界。第一行末尾的逗号和第二行开头的 and 都有保留。分行后仍需人工核对每问的意思。</p>
+    </details>
+  </section>
+
+  <div class="frame">
+    <div class="compare">
+      <section>
+        <div class="heading"><h2><span class="num">02</span>比较本地检索</h2><span class="muted">发现候选 · 不外发</span></div>
+        <div class="switch" id="modes" role="group" aria-label="选择查找记录">
+          <button data-mode="original_hybrid">原题混合</button>
+          <button data-mode="parts_lexical">逐问词法</button>
+          <button data-mode="parts_hybrid">逐问混合</button>
+        </div>
+        <p class="guidance">词法使用 BM25。混合检索还加入 BGE，按 RRF 融合名次。</p>
+        <div aria-live="polite">
+          <div id="results"></div>
+          <p class="explain" id="findWhy"></p>
+        </div>
+      </section>
+      <section>
+        <div class="heading"><h2><span class="num">03</span>切换授权范围</h2><span class="muted">两次独立的新会话</span></div>
+        <div class="switch" id="scopes" role="group" aria-label="选择问答记录">
+          <button data-scope="only_parser">只允许 parser</button>
+          <button data-scope="both_groups">允许 parser 和 usage</button>
+        </div>
+        <p class="guidance">逐问查看模型提名的“交接名@修订 / 事实键”。</p>
+        <div aria-live="polite">
+          <div id="coverage"></div>
+          <p class="explain" id="citeWhy"></p>
+        </div>
+      </section>
+    </div>
+    <div id="delivery" aria-live="polite">
+      <div class="verdict">
+        <div>
+          <div class="status" id="status"></div>
+          <h3 id="outcome"></h3>
+          <p id="why"></p>
+        </div>
+        <div class="numbers">
+          <div class="metric">问答请求<b id="calls"></b></div>
+          <div class="metric">交付正文<b id="delivered"></b></div>
+          <div class="metric">会话写回<b id="written"></b></div>
+        </div>
+      </div>
+      <div id="session"></div>
+      <div id="evidence" hidden></div>
+    </div>
+  </div>
+  <p class="hint"><b>怎样读图</b><span>检索和问答是两组独立回放。切换检索方式仅改变候选记录，不会改变授权。逐问检索也保留原题。<code>matched</code> 只代表该问命中候选，无法证明语义正确。事实键省略共同前缀 <code>custom.pytest.</code>。</span></p>
+  <details id="requests">
+    <summary id="stats"></summary>
+    <table>
+      <thead><tr><th>环节</th><th>请求前可见正文</th><th>返回动作</th><th>输入</th><th>输出</th><th>耗时 ms</th></tr></thead>
+      <tbody id="trace"></tbody>
+    </table>
+    <p class="muted">输入和输出按 token 计。读组动作完成后，下一次请求才看到该组正文。自动拆题只发送问题，归档中没有记录这一步的耗时。查找和下一轮预览都在本机完成。</p>
+  </details>
+</main>
+<footer>
+  <p>来源为 SWE-QA-Bench 的 <code>Benchmark/pytest.jsonl</code> 第 34 行。只用这一道公开题和四条人工整理的摘记，演示检索与交付规则。没有测量准确率。</p>
+  <p>首次拆题时模型只返回了一段。开发中用同一道题修改了提示和复核策略，最终移除了额外的模型复核。用量仅统计最终流程，不含开发尝试。请求模型为 <code>gpt-6-luna</code>，推理强度为 <code>medium</code>。本页内嵌公开记录，切换时不联网。</p>
+  <nav><a href="https://github.com/xidianlaoliu/RepoRelay/blob/v0.7.0/docs/multi-run.json">实测归档 JSON ↗</a><a href="https://github.com/xidianlaoliu/RepoRelay/blob/v0.7.0/docs/多问检索与证据缺口.md">多问检索与证据缺口 ↗</a></nav>
+</footer>
+<script type="application/json" id="archive">{"release":"v0.7.0","source":"SWE-QA-Bench Benchmark/pytest.jsonl#L34, examples/pytest_handoff.py, four manually prepared records","model_requested":"gpt-6-luna","reasoning_effort":"medium","scope":"One public question, split once for reuse. No benchmark score. All stages in separate CLI processes. Independent fresh sessions for parser only and both handoffs.","development_notes":["Initial planner returned a single part. Wording was refined on this same question before the recorded split.","Before shared-reference checks, the selector reused parser sources for both parts. A second LLM review sometimes removed both citations, failed quote checks, or still accepted the shared source. Review call removed.","Results below cover only the final workflow, not total development spend. Shared-only evidence warrants inspection, not a semantic verdict."],"split":{"status":"ready","parts":["Why does the test_parse_from_file method verify that the parser correctly handles file-based argument input through the @ prefix mechanism,","and what is the purpose of storing test paths in an external file rather than passing them directly as command-line arguments?"],"input_tokens":355,"output_tokens":65},"discovery":{"original_hybrid":{"status":"found","candidates":[{"binding":"parser@1","matches":{"custom.pytest.test":1,"custom.pytest.parser":1}}]},"parts_lexical":{"status":"found","candidates":[{"binding":"parser@1","matches":{"custom.pytest.test":1,"custom.pytest.parser":1}}],"parts":[{"id":"q1","status":"matched","matches":{"parser@1":{"custom.pytest.test":1,"custom.pytest.parser":1}}},{"id":"q2","status":"matched","matches":{"parser@1":{"custom.pytest.test":1}}}]},"parts_hybrid":{"status":"found","candidates":[{"binding":"parser@1","matches":{"custom.pytest.test":1,"custom.pytest.parser":1}},{"binding":"usage@1","matches":{"custom.pytest.motivation":1}}],"parts":[{"id":"q1","status":"matched","matches":{"parser@1":{"custom.pytest.test":1,"custom.pytest.parser":1}}},{"id":"q2","status":"matched","matches":{"parser@1":{"custom.pytest.test":1},"usage@1":{"custom.pytest.motivation":1}}}]}},"only_parser":{"status":"needs_review","records":[],"trace":[{"visible_groups":[],"context_chars":688,"elapsed_ms":1920,"input_tokens":538,"output_tokens":21,"action":"read_handoff","binding":"parser@1"},{"visible_groups":["parser@1"],"context_chars":974,"elapsed_ms":2611,"input_tokens":703,"output_tokens":249,"action":"finish"}],"reason":"shared_evidence","coverage":{"q1":["parser@1/custom.pytest.parser","parser@1/custom.pytest.test"],"q2":["parser@1/custom.pytest.test"]},"missing":[],"shared_only":["q2"]},"both_groups":{"status":"answered","records":[{"key":"custom.pytest.parser","version":1,"value":"pytest 的 MyOptionParser 继承 argparse.ArgumentParser，初始化时传入 fromfile_prefix_chars=\"@\"，让 argparse 展开以 @ 开头的文件参数。","source":"parser.md","environment":"local","binding":"parser@1","selected":true},{"key":"custom.pytest.test","version":1,"value":"test_parse_from_file 将目录、带 [param0] 的测试节点 ID 和文件路径逐行写入 tests.txt。解析 @文件路径后，断言 file_or_dir 与原列表内容和顺序一致。该测试只验证解析过程。","source":"test.md","environment":"local","binding":"parser@1","selected":true},{"key":"custom.pytest.motivation","version":1,"value":"pytest 的需求 #11871 指出，直接传入大量测试文件和目录会让命令行难以阅读。把长列表放到外部文件后，命令行只需引用该文件。最终发布的语法是 @文件名。","source":"motivation.md","environment":"local","binding":"usage@1","selected":true},{"key":"custom.pytest.usage","version":1,"value":"pytest 8.2 起支持 pytest @tests_to_run.txt，每行一项，可包含测试路径、节点 ID 或选项。可用 pytest --collect-only -q 生成清单，编辑后重复使用。","source":"usage.md","environment":"local","binding":"usage@1","selected":false}],"trace":[{"visible_groups":[],"context_chars":749,"elapsed_ms":1729,"input_tokens":562,"output_tokens":21,"action":"read_handoff","binding":"parser@1"},{"visible_groups":["parser@1"],"context_chars":1035,"elapsed_ms":869,"input_tokens":745,"output_tokens":21,"action":"read_handoff","binding":"usage@1"},{"visible_groups":["parser@1","usage@1"],"context_chars":1287,"elapsed_ms":1729,"input_tokens":888,"output_tokens":107,"action":"finish"}],"session_revision":1,"coverage":{"q1":["parser@1/custom.pytest.parser","parser@1/custom.pytest.test"],"q2":["usage@1/custom.pytest.motivation"]},"missing":[],"shared_only":[],"purpose":"reference_only","refs":["parser@1/custom.pytest.parser","parser@1/custom.pytest.test","usage@1/custom.pytest.motivation"],"previous_refs":[]},"next_preview":{"only_parser":{"status":"preview","records":[],"trace":[],"part_ids":["q1","q2"],"catalog":{"parser@1":["custom.pytest.parser","custom.pytest.test"]},"previous_refs":[],"initial_chars":688,"all_chars":974},"both_groups":{"status":"preview","records":[],"trace":[],"part_ids":["q1","q2"],"catalog":{"parser@1":["custom.pytest.parser","custom.pytest.test"],"usage@1":["custom.pytest.motivation","custom.pytest.usage"]},"previous_refs":["parser@1/custom.pytest.parser","parser@1/custom.pytest.test","usage@1/custom.pytest.motivation"],"initial_chars":845,"all_chars":1383}}}</script>
+<script>
+const $ = id => document.getElementById(id);
+const run = JSON.parse($("archive").textContent);
+const short = ref => ref.replace("custom.pytest.","");
+const describe = {q1:"解析",q2:"动机"};
+const cell = (title,sub,body)=>`<div class="cell"><div><b>${title}</b><small>${sub}</small></div><div>${body}</div></div>`;
+const link = (binding,keys)=>`<div class="link"><code>${binding}</code><span>${Object.entries(keys).map(([k,v])=>short(k)+"@"+v).join("、")}</span></div>`;
+run.split.parts.forEach((part,i)=>{
+  const p=document.createElement("p");
+  p.lang="en";
+  const b=document.createElement("b");
+  b.textContent="q"+(i+1);
+  p.append(b,part);
+  $("parts").append(p);
+});
+
+function discover(mode){
+  const data=run.discovery[mode];
+  $("results").innerHTML=data.parts?
+    data.parts.map(p=>cell(p.id+" · "+describe[p.id],p.status,
+      Object.entries(p.matches).map(([g,k])=>link(g,k)).join(""))).join(""):
+    cell("完整原题",data.status,data.candidates.map(c=>link(c.binding,c.matches)).join(""));
+  $("findWhy").innerHTML={
+    original_hybrid:"<strong>原题只找到 parser@1。</strong> 命中测试和解析器两条事实。整题一次检索，没有分别记录哪一条支持第二问。",
+    parts_lexical:"<strong>两问都显示 matched，仍只有一组。</strong> 第二问命中了第一问也命中的 test。切到逐问混合，看看会多出哪条线索。",
+    parts_hybrid:"<strong>第二问又找到 usage@1。</strong> 它命中了 motivation，带出了解释动机的交接。找到候选后，还要由人选择允许问答读取的组。"
+  }[mode];
+}
+
+function records(rows){
+  $("evidence").hidden=rows.length===0;
+  $("evidence").replaceChildren();
+  if(!rows.length)return;
+  $("evidence").innerHTML='<h3>实际交付 · 三条直接引用，一条同组补充</h3><div class="records"></div>';
+  const container=$("evidence").querySelector(".records");
+  for(const group of new Set(rows.map(r=>r.binding))){
+    const section=document.createElement("section");
+    section.className="group";
+    section.innerHTML=`<h3><code>${group}</code></h3>`;
+    for(const r of rows.filter(r=>r.binding===group)){
+      const note=document.createElement("div");
+      note.className="record";
+      note.innerHTML=`<div class="notehead"><span class="${r.selected?"":"supplement"}">${r.selected?"直接引用":"同组补充"}</span>
+        <code>${short(r.key)}@${r.version} · ${r.source}</code></div><p></p>`;
+      note.querySelector("p").textContent=r.value;
+      section.append(note);
+    }
+    container.append(section);
+  }
+}
+
+function answer(scope){
+  const r=run[scope], preview=run.next_preview[scope];
+  const review=r.status==="needs_review";
+  const sets=Object.values(r.coverage).map(refs=>new Set(refs.map(ref=>ref.split("/")[1])));
+  $("coverage").innerHTML=Object.entries(r.coverage).map(([id,refs])=>{
+    const chips=refs.map(ref=>{
+      const shared=sets.filter(s=>s.has(ref.split("/")[1])).length>1;
+      return `<code class="${shared?"shared":""}">${short(ref)}</code>`;
+    }).join("");
+    return cell(id+" · "+describe[id],refs.length+" 条引用",`<div class="tags">${chips}</div>`);
+  }).join("");
+  $("citeWhy").innerHTML=review?
+    '<strong class="alert">第二问只有共享证据。</strong> 橙色的 test 也被第一问引用。第一问还有独立的 parser，第二问没有自己独有的事实键。':
+    '<strong>第二问有独立的证据。</strong> 模型引用了 usage@1 中的 motivation。程序按组交付，因此同组的 usage 也随之返回。';
+  $("delivery").classList.toggle("review",review);
+  $("status").textContent=[r.status,r.reason].filter(Boolean).join(" · ");
+  $("outcome").textContent=review?"暂停交付，第二问缺少独有的引用":"交付两组资料，保存三个引用";
+  $("why").textContent=review?
+    "两问都有引用，但 q2 的全部事实键也出现在其他问题里。程序要求人工复核。一条证据有可能同时回答两问，重合本身不能判定它答错了。":
+    "两问都提名了各自独有的事实键，交接与来源也通过复核。程序返回摘记和出处供用户核对，不执行摘记里的命令。";
+  $("calls").textContent=r.trace.length+" 次";
+  $("delivered").textContent=r.records.length+" 条";
+  $("written").textContent=review?"未写回":"已写入 v"+r.session_revision;
+  $("session").innerHTML=preview.previous_refs.length?
+    "下一轮本机预览读到 "+preview.previous_refs.length+" 个上轮引用　<code>"+preview.previous_refs.map(short).join("、")+"</code>":
+    "下一轮本机预览的 <code>previous_refs</code> 仍为空。模型的提名未进入会话，用户也没有收到摘记正文。";
+  records(r.records);
+}
+
+function controls(parent,key,initial,render){
+  const buttons=$(parent).querySelectorAll("button");
+  function select(value){
+    for(const b of buttons)b.setAttribute("aria-pressed",b.dataset[key]===value);
+    render(value);
+  }
+  for(const b of buttons)b.onclick=()=>select(b.dataset[key]);
+  select(initial);
+}
+controls("modes","mode","parts_hybrid",discover);
+controls("scopes","scope","only_parser",answer);
+
+const requests=[
+  ["拆题",run.split],
+  ...run.only_parser.trace.map(t=>["一组",t]),
+  ...run.both_groups.trace.map(t=>["两组",t])
+];
+const total=field=>requests.reduce((acc,[,t])=>acc+t[field],0);
+$("stats").textContent=`最终 ${requests.length} 次请求 · 输入 ${total("input_tokens")}、输出 ${total("output_tokens")} token · 明细`;
+$("trace").innerHTML=requests.map(([step,t])=>{
+  const cells=[step,t.visible_groups?.join("、")||"无",t.binding?"读取 "+t.binding:t.action||"分成两问",t.input_tokens,t.output_tokens,t.elapsed_ms??"—"];
+  return "<tr>"+cells.map(c=>"<td>"+c+"</td>").join("")+"</tr>";
+}).join("");
+</script>
+</body>
+</html>

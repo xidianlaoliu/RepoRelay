@@ -4,6 +4,12 @@ This file tracks the Python port against the existing Java and TypeScript implem
 
 ## RepoRelay extension
 
+RepoRelay v0.7.0 adds [optional question segmentation and per-part evidence checks](多问检索与证据缺口.md).
+`split --openai` sends only the question as user data. `discover --multi` works locally,
+sharing snapshots across queries. `ask --multi` checks per-part citations and withholds
+records and session updates for missing or shared-only support. This structural
+check cannot establish semantic correctness. Existing unnumbered requests still use one reference list.
+
 RepoRelay v0.6.0 adds [local handoff discovery](关联交接检索.md). `discover`
 ranks facts from eligible groups, rechecks the original revisions and returns
 only versioned matches. `handoff NAME --revision R` refuses a changed binding.

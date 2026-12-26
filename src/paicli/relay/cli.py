@@ -142,7 +142,7 @@ def main() -> None:
     )
     parser.add_argument("--project", type=Path, default=Path.cwd(), help="项目根目录")
     parser.add_argument("--profile", default="local", help="本地逻辑分区，不提供账号认证")
-    parser.add_argument("--version", action="version", version="RepoRelay 0.6.0")
+    parser.add_argument("--version", action="version", version="RepoRelay 0.7.0")
     parser.add_argument(
         "--env", choices=ENVIRONMENTS, default="shared", help="独立的约定范围，默认 shared"
     )
@@ -208,6 +208,7 @@ def main() -> None:
         "ask", allow_abbrev=False, help="预览交接范围，显式 --openai 才向模型提问"
     )
     sub.add_argument("question")
+    sub.add_argument("--multi", action="store_true", help="逐问核对，问题每行一项，最多 4 问")
     sub.add_argument("--handoff", action="append", required=True, help="名称@版本，最多 4 组")
     sub.add_argument("--session", help="本地会话名，仅保留最近一次成功回答的引用")
     sub.add_argument("--budget", type=int, default=6000, help="每次动态 JSON 的字符上限")
@@ -217,9 +218,15 @@ def main() -> None:
     actions.add_parser("clear-session", help="清空引用并使在途写回失效").add_argument("session")
     sub = actions.add_parser("discover", help="本地查找已确认的交接，只显示版本和命中键")
     sub.add_argument("question")
+    sub.add_argument("--multi", action="store_true", help="查原题和各子问，问题每行一项，最多 4 问")
     sub.add_argument("--limit", type=int, default=4, help="最多推荐几组，默认 4")
     sub.add_argument("--budget", type=int, default=1200, help="每组完整证据的字符上限")
     sub.add_argument("--bge", type=Path, help="本地 BGE 路径，启用混合检索")
+    sub.add_argument("--json", action="store_true")
+    sub = actions.add_parser("split", allow_abbrev=False, help="仅发送问题给 OpenAI，按原文分行")
+    sub.add_argument("question")
+    sub.add_argument("--openai", action="store_true", required=True, help="允许发送问题本身")
+    sub.add_argument("--model", default="gpt-6-luna")
     sub.add_argument("--json", action="store_true")
     args = parser.parse_args()
     if args.action == "demo":
@@ -229,6 +236,9 @@ def main() -> None:
             demo()
         return
     try:
+        if args.action == "split":
+            _split(args)
+            return
         store = Ledger(
             Path.home() / ".reporelay" / "decisions.db",
             args.project,
@@ -351,8 +361,9 @@ def _ask(store: Ledger, args: argparse.Namespace) -> None:
     from .agent import ask
     from .openai_agent import run_openai
 
-    params = (store, args.question, args.handoff)
-    options = dict(session=args.session, budget=args.budget)
+    question, parts = _question(args)
+    params = (store, question, args.handoff)
+    options = dict(session=args.session, budget=args.budget, parts=parts)
     if args.openai:
         result = asyncio.run(run_openai(*params, model=args.model, **options))
     else:
@@ -361,6 +372,8 @@ def _ask(store: Ledger, args: argparse.Namespace) -> None:
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     elif status == "preview":
+        if parts:
+            print("逐问核对", ", ".join(result["part_ids"]))
         print("本地预览 · 未联网，未写入。--openai 会发送问题、下列目录、上次引用和所读组的值。")
         for name, keys in result["catalog"].items():
             print(f"  {name} · {', '.join(keys)}")
@@ -379,11 +392,19 @@ def _ask(store: Ledger, args: argparse.Namespace) -> None:
     else:
         print(status, result["reason"], "· 本次没有交付任何正文")
         print(_HINTS.get(result["reason"], "请核对交接、会话和问题范围后重试。"))
+    if not args.json and "coverage" in result:
+        print("逐问引用 · 编号和来源已核对，语义仍需判断")
+        for key, refs in result["coverage"].items():
+            label = "（仅共享依据）" if key in result["shared_only"] else ""
+            print(f"  {key}{label} · " + (", ".join(refs) if refs else "缺少直接证据"))
     if status not in {"answered", "preview"}:
         raise SystemExit(1)
 
 
 _HINTS = {
+    "shared_evidence": "有子问只引用了其他问题的依据。请按版本查看原文，或补充独立材料。",
+    "invalid_split": "模型未完整保留原文。请手工分行或使用原问题。",
+    "missing_evidence": "请核对缺项，使用 discover 查找其他候选，人工确认后再指定版本。",
     "missing_api_key": "需要从进程环境读取 OPENAI_API_KEY，勿写入项目或命令参数。",
     "missing_agent_extra": "请先安装可选依赖 uv sync --frozen --extra agent。",
     "unsafe_sdk_config": "请核对官方地址和密钥，移除自定义请求头和 SDK 日志配置。",
@@ -402,8 +423,9 @@ _HINTS = {
 def _discover(store: Ledger, args: argparse.Namespace) -> None:
     from .discovery import discover
 
+    question, parts = _question(args)
     result = discover(
-        store, args.question, budget=args.budget, limit=args.limit, model_dir=args.bge
+        store, question, budget=args.budget, limit=args.limit, model_dir=args.bge, parts=parts
     )
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -425,5 +447,36 @@ def _discover(store: Ledger, args: argparse.Namespace) -> None:
         print("当前范围和预算下没有可完整读取的交接。请核对环境、来源和预算。")
     else:
         print("没有匹配的交接，请更换关键词。")
+    if not args.json and parts:
+        print("子问匹配 · 候选仍需核实正文")
+        for part in result["parts"]:
+            hits = ", ".join(part["matches"]) or "无候选"
+            print(f"  {part['id']} · {part['status']} · {hits}")
     if result["status"] != "found":
+        raise SystemExit(1)
+
+
+def _question(args: argparse.Namespace) -> tuple[str, tuple[str, ...]]:
+    from .questions import parse_parts
+
+    if not args.multi:
+        return args.question, ()
+    parts = parse_parts(args.question)
+    return " ".join(parts), parts
+
+
+def _split(args: argparse.Namespace) -> None:
+    import sys
+
+    from .openai_agent import split_openai
+
+    result = asyncio.run(split_openai(args.question, model=args.model))
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    elif result["status"] == "ready":
+        print("\n".join(result["parts"]))
+    else:
+        # 命令替换时，不能让错误提示被当成新的问题。
+        print(result["reason"], _HINTS.get(result["reason"], "拆题失败"), file=sys.stderr)
+    if result["status"] != "ready":
         raise SystemExit(1)

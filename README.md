@@ -1,33 +1,37 @@
 # RepoRelay · 带版本记忆的研发交接 Agent
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-2563eb)](pyproject.toml)
-[![Release](https://img.shields.io/badge/release-v0.6.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.6.0)
+[![Release](https://img.shields.io/badge/release-v0.7.0-0f766e)](https://github.com/xidianlaoliu/RepoRelay/releases/tag/v0.7.0)
 [![Offline](https://img.shields.io/badge/demo-offline-475569)](#快速开始)
-[![Tests](https://img.shields.io/badge/tests-discovery-16803c)](tests/test_discovery.py)
+[![Tests](https://img.shields.io/badge/tests-coverage-16803c)](tests/test_question_coverage.py)
 
-**昨天的规范改了，今天追问“刚才那条命令有什么限制”时，Agent 还能沿用旧答案吗？**
+**一个问题里有两个需求。模型给了两条引用，怎么知道它有没有漏掉第二问？**
 
-RepoRelay 面向本机研发交接。通过 `ask` 向模型开放明确确认的几组资料。模型先看目录，再按需查阅，最后给出引用或拒答。程序交付已核对的原文与同组条件。跨进程追问只保留上次引用，来源失效就停止交付。基于 [PaiCLI-Python](#项目来源) 二次开发。
+RepoRelay 是基于 [PaiCLI-Python](#项目来源) 二次开发的本机研发交接 Agent。开发者确认命令与运行限制，系统按版本保存。模型按需读取已授权的组，程序交付原始记录和同组条件。跨进程只保留上次引用，来源失效就停止交付。
 
-**v0.6.0 · 只记得一条命令，也能找回配套限制。** `discover` 在已确认的交接里检索，返回候选名称、版本和命中键。开发者按版本打开整组。即使命令的文字没变，交接已换版时旧选择也会停止。这个过程在本机完成，不需要 API Key。
+**v0.7.0 · 逐问查找与证据缺口检查。** 在同一个公开 pytest 问题上，模型一度把测试断言同时用来解释设计动机。现在可以按子问查找和引用。缺少引用，或某问的依据全部与其他问重合时，暂停自动交付，不写回会话。该规则发现结构风险，引用的语义仍需判断。
 
-[关联交接的架构与复现](docs/关联交接检索.md) · [实测目录与换版记录](docs/discovery-run.json) · [五分钟上手](#快速开始) · [真实调用与复现](docs/交接问答.md) · [逐步回放，下载 HTML 后打开](docs/pytest-replay.html) · [API 用量与决策轨迹](docs/pytest-run.json)
+[快速开始](#快速开始) · [下载交互回放](https://github.com/xidianlaoliu/RepoRelay/releases/download/v0.7.0/multi-replay.html) · [架构、记录和复现](docs/多问检索与证据缺口.md) · [真实调用 JSON](docs/multi-run.json)
 
 ```mermaid
 flowchart LR
-    U["discover · 仅在本机查候选"] --> V["按版本查看整组，人工选择"]
+    Q["原问题或明确分行的子问"] --> U["discover · 仅在本机查候选"] --> V["按版本查看整组，人工选择"]
     V --> A["本轮指定交接版本"]
     A --> B{"核对最新来源和旧引用"}
     B -->|通过| C["模型先看目录"]
     C --> D{"读新组、引用或拒答"}
     D -->|读一组| E["复核后重建上下文"]
     E --> D
-    D -->|提交引用| F{"最后核对"}
+    D -->|提交引用| F{"版本、期限与逐问引用"}
     F -->|通过| G["原文、同组条件与出处"]
     B -->|失效| X["不交付正文"]
-    F -->|失效| X
+    F -->|失效、缺项或仅共享| X
     D -->|拒答| X
 ```
+
+**v0.6.0 · 关联查找。** 通过 [discover](docs/关联交接检索.md) 找到候选交接，再按指定版本读取完整条件。参见[目录与换版记录](docs/discovery-run.json)。
+
+[问答操作](docs/交接问答.md) · [v0.5 回放](docs/pytest-replay.html) · [历史用量](docs/pytest-run.json)
 
 **v0.5.0 真实记录**　在 [SWE-QA-Bench 的 pytest 原题](https://github.com/peng-weihan/SWE-QA-Bench/blob/c13deac7a0d99b0ca2e593e004c4739475785b08/Benchmark/pytest.jsonl#L34)上，人工整理四条证据。原题读了两组，追问只读一组。单独重复追问时，验证脚本在模型提交引用后、交付前修改了一份本地笔记。程序返回 `source_changed` 和空正文，会话仍为 v2。这里没有测试自动构建知识库或测量题库正确率。
 
@@ -100,6 +104,18 @@ rr_case ask '这个测试具体断言了什么？' --handoff parser@1
 第一步只命中 `custom.pytest.test`，返回候选 `parser@1`。第二步读取通过复核的两条记录，包括没有直接命中的解析器配置。第三步在本地预览模型可见范围。如果要查 pytest 的其他交接，试试 `rr_case discover pytest`。[复现一次旧版本被拒绝的过程](docs/关联交接检索.md)。
 
 [继续用公开原题运行真实问答](docs/交接问答.md)。仅在选择 `--openai` 且安装 `agent` 可选依赖后联网。请先审查问题、目录和可能发送的全部事实。支持 `--session` 与 `clear-session`，不保存对话正文。暂不需要模型时，直接使用 `handoff`。
+
+### 逐问查看候选
+
+在上面的临时示例中，先手工分行，观察哪些键分别命中了哪一问。命令中的双引号保留换行。
+
+```bash
+parts=$(python -c 'from examples.pytest_handoff import QUESTION; print(QUESTION.replace(", and ", ",\nand ", 1))')
+rr_case discover "$parts" --multi --json
+rr_case ask "$parts" --multi --handoff parser@1 --handoff usage@1 --json
+```
+
+这里手工指定了两份交接，本机未发出模型请求。真实示例中，词法检索两问都命中了 parser，加入本地 BGE 才找回 usage。模型拆题另用 `split --openai`，只发送问题本身。[查看两种授权范围下的实际行为](docs/多问检索与证据缺口.md)。
 
 ### 如何读懂 demo 的输出
 
@@ -184,6 +200,7 @@ flowchart LR
 
 | 问题 | 设计取舍 | 源码 |
 |---|---|---|
+| 多问被同一条命中掩盖 | 保留逐问匹配，逐问提交已读引用。在本机检查空引用和只有共享依据的子问 | [问题与引用](src/paicli/relay/questions.py) · [决策](src/paicli/relay/agent.py) |
 | 不知道交接名称 | 已确认的事实按键和修订反查整组，按组去重后重新核对，只限制最终返回的组数 | [关联查找](src/paicli/relay/discovery.py) |
 | 新终端如何追问，同时避免沿用旧答案 | 上次引用只能帮助理解问题，每次显式授权。等待模型时不锁数据库，交付前重验，清空会话也升版 | [问答循环](src/paicli/relay/agent.py) · [会话引用](src/paicli/relay/focus.py) |
 | 只让客户端读一个已确认的版本 | 使用 MCP 官方 Python SDK，启动时固定范围，按调用复核，禁止任意换键或读取历史 | [只读服务](src/paicli/relay/bridge.py) |
@@ -200,6 +217,8 @@ flowchart LR
 
 ## 验证本次改动
 
+v0.7.0 增加[多问检索](tests/test_discovery_multi.py)、[逐问交付](tests/test_question_coverage.py)与[原文分行及命令行](tests/test_multi_cli.py)检查。测试验证程序边界，效果记录来自一道公开原题与四条人工摘记，未测整体准确率。
+
 v0.6.0 新增[关联查找回归](tests/test_discovery.py)和[命令行联调](tests/test_discover_cli.py)。测试覆盖分区隔离、换版和撤销、共用一条事实的多个组、整组预算及核对中途到期。[公开问题实测](docs/discovery-run.json)同时保留了一次未找齐所有相关组的情况。
 
 v0.5.0 增加交接问答与可清空的跨进程引用。[问答与授权回归](tests/test_relay_agent.py)用受控动作检查程序的约束。[SQLite 并发测试](tests/test_relay_focus.py)验证两个写入者只有一个能按同一版本提交。
@@ -209,7 +228,7 @@ v0.4.1 收窄了单键查询。查询一条约定时，SQLite 只返回该键的
 在同步了开发依赖的项目根目录运行以下命令。覆盖单键读取范围、到期边界、证据变化、跨环境隔离、操作重试、并发确认和整组重新绑定。无需模型或外部服务。
 
 ```bash
-uv run --frozen --extra dev python -m pytest tests/test_discovery.py tests/test_discover_cli.py tests/test_relay_agent.py tests/test_relay_focus.py tests/test_relay_release.py tests/test_relay_lifecycle.py tests/test_handoff.py tests/test_relay_bridge.py
+uv run --frozen --extra dev python -m pytest tests/test_multi_cli.py tests/test_discovery_multi.py tests/test_question_coverage.py tests/test_discovery.py tests/test_discover_cli.py tests/test_relay_agent.py tests/test_relay_focus.py tests/test_relay_release.py tests/test_relay_lifecycle.py tests/test_handoff.py tests/test_relay_bridge.py
 ```
 
 ## 历史评测结果

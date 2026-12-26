@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from . import focus
 from .handoff import Binding, blocked_reason, resolve_in_snapshot
+from .questions import coverage_report, parse_parts
 from .store import Ledger, _serialize
 
 ABSTAIN = ("insufficient", "ambiguous", "out_of_scope")
@@ -28,6 +29,7 @@ class Turn:
     payload: str
     unread: tuple[str, ...]
     visible: tuple[str, ...]
+    parts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -62,46 +64,59 @@ def _snapshot(conn: sqlite3.Connection, ledger: Ledger, pins: dict[str, Binding]
     return groups
 
 
-def _turn(question: str, groups: dict, prior: focus.Focus, loaded: list[str]) -> Turn:
-    # 每次只从已复核数据重建上下文。模型看不到其他会话、路径、文件原文或上轮输出。
-    payload = _serialize(
-        {
-            "question": question,
-            "catalog": {name: list(records) for name, records in groups.items()},
-            "previous_refs": prior.refs,
-            "untrusted_observations": {
-                name: {k: r["value"] for k, r in groups[name].items()} for name in loaded
-            },
-        }
-    )
+def _turn(
+    question: str,
+    groups: dict,
+    prior: focus.Focus,
+    loaded: list[str],
+    parts: dict[str, str],
+) -> Turn:
+    # 每轮从已核对记录重建输入，不加入旧对话或拼接模型输出。
+    data = {"question": question}
+    if parts:
+        data["parts"] = parts
+    data["catalog"] = {name: list(records) for name, records in groups.items()}
+    data["previous_refs"] = prior.refs
+    data["untrusted_observations"] = {
+        name: {k: r["value"] for k, r in groups[name].items()} for name in loaded
+    }
     return Turn(
-        payload,
+        _serialize(data),
         tuple(name for name in groups if name not in loaded),
         tuple(f"{name}/{key}" for name in loaded for key in groups[name]),
+        tuple(parts),
     )
 
 
 def _validate(turn: Turn, action: Decision) -> None:
     args = action.arguments
-    if isinstance(args, dict):
+    if not isinstance(args, dict):
+        raise Blocked("invalid_action")
+    if (
+        action.name == "read_handoff"
+        and set(args) == {"binding"}
+        and args["binding"] in turn.unread
+    ):
+        return
+    if (
+        action.name == "abstain"
+        and set(args) == {"reason"}
+        and args["reason"] in ABSTAIN
+        and not (turn.parts and args["reason"] == "insufficient")
+    ):
+        return
+    if action.name != "finish" or not turn.visible or set(args) != set(turn.parts or ("refs",)):
+        raise Blocked("invalid_action")
+    for refs in args.values():
+        allowed = turn.visible
         if (
-            action.name == "read_handoff"
-            and set(args) == {"binding"}
-            and args["binding"] in turn.unread
+            not isinstance(refs, list)
+            or (not refs and not turn.parts)
+            or len(refs) > len(allowed)
+            or any(ref not in allowed for ref in refs)
+            or len(set(refs)) != len(refs)
         ):
-            return
-        if action.name == "abstain" and set(args) == {"reason"} and args["reason"] in ABSTAIN:
-            return
-        if action.name == "finish" and set(args) == {"refs"}:
-            refs = args["refs"]
-            if (
-                isinstance(refs, list)
-                and 0 < len(refs) <= len(turn.visible)
-                and all(ref in turn.visible for ref in refs)
-                and len(set(refs)) == len(refs)
-            ):
-                return
-    raise Blocked("invalid_action")
+            raise Blocked("invalid_action")
 
 
 async def ask(
@@ -110,6 +125,7 @@ async def ask(
     handoffs: list[str],
     *,
     session: str | None = None,
+    parts: tuple[str, ...] = (),
     budget: int = 6000,
     decide: Callable[[Turn], Awaitable[Decision]] | None = None,
 ) -> dict:
@@ -123,6 +139,9 @@ async def ask(
         raise ValueError("请提供 1 到 2000 个可打印字符的问题")
     if type(budget) is not int or not 256 <= budget <= 6000:
         raise ValueError("动态上下文预算为 256 到 6000 字符")
+    if parts and (parse_parts("\n".join(parts)) != parts or " ".join(parts) != question):
+        raise ValueError("逐问输入与原问题不一致")
+    numbered = {f"q{i}": part for i, part in enumerate(parts, 1)}
     trace = []
     result = {"status": "blocked", "records": [], "trace": trace}
     loaded = []
@@ -137,24 +156,30 @@ async def ask(
         if not set(prior.refs) <= permitted:
             raise Blocked("session_out_of_scope")
         values = (r["value"] for group in groups.values() for r in group.values())
-        if any(_CREDENTIAL.search(text) for text in (question, *permitted, *values)):
+        if any(
+            _CREDENTIAL.search(text) for text in (question, "".join(parts), *permitted, *values)
+        ):
             raise Blocked("possible_secret")
         # 连最小的一组也装不下时，不花一次模型调用去选择必然失败的动作。
-        if all(len(_turn(question, groups, prior, [name]).payload) > budget for name in groups):
+        if all(
+            len(_turn(question, groups, prior, [name], numbered).payload) > budget
+            for name in groups
+        ):
             raise Blocked("context_budget")
         deadline = time.monotonic() + 60
         while True:
-            turn = _turn(question, groups, prior, loaded)
+            turn = _turn(question, groups, prior, loaded, numbered)
             if len(turn.payload) > budget:
                 raise Blocked("context_budget")
             if decide is None:
                 return dict(
                     result,
                     status="preview",
+                    **({"part_ids": list(numbered)} if numbered else {}),
                     catalog={k: list(v) for k, v in groups.items()},
                     previous_refs=list(prior.refs),
                     initial_chars=len(turn.payload),
-                    all_chars=len(_turn(question, groups, prior, list(groups)).payload),
+                    all_chars=len(_turn(question, groups, prior, list(groups), numbered).payload),
                 )
             event = {"visible_groups": loaded.copy(), "context_chars": len(turn.payload)}
             start = time.monotonic()
@@ -171,16 +196,20 @@ async def ask(
             except Exception:
                 return dict(result, status="error", reason="model_error")
             event["elapsed_ms"] = round(1000 * (time.monotonic() - start))
+            event.update(input_tokens=action.input_tokens, output_tokens=action.output_tokens)
             _validate(turn, action)
-            event.update(
-                action=action.name,
-                input_tokens=action.input_tokens,
-                output_tokens=action.output_tokens,
-            )
+            event["action"] = action.name
             if action.name == "abstain":
                 return dict(result, status="abstained", reason=action.arguments["reason"])
             # 网络等待期间不持有事务。最后的复核和会话写回在同一写事务中完成。
-            saving = session is not None and action.name == "finish"
+            report = {}
+            if numbered and action.name == "finish":
+                report = coverage_report({key: action.arguments[key] for key in numbered})
+            saving = (
+                session is not None
+                and action.name == "finish"
+                and not (report.get("missing") or report.get("shared_only"))
+            )
             with ledger.connection() as conn:
                 conn.execute("BEGIN IMMEDIATE" if saving else "BEGIN")
                 if session is not None and focus.load(conn, ledger.scope, session) != prior:
@@ -194,12 +223,26 @@ async def ask(
                     loaded.append(label)
                     event["binding"] = label
                     continue
-                refs = tuple(action.arguments["refs"])
-                if session is not None:
+                if report:
+                    # 旧修订、清空会话等先于候选报告处理。未通过时不返回正文或更新焦点。
+                    if report["missing"]:
+                        return dict(
+                            result, status="incomplete", reason="missing_evidence", **report
+                        )
+                    if report["shared_only"]:
+                        return dict(
+                            result, status="needs_review", reason="shared_evidence", **report
+                        )
+                    refs = tuple(
+                        dict.fromkeys(ref for group in report["coverage"].values() for ref in group)
+                    )
+                else:
+                    refs = tuple(action.arguments["refs"])
+                if saving:
                     saved = focus.save(
                         conn, ledger.scope, session, expected=prior.revision, refs=refs
                     )
-            if session is not None:
+            if saving:
                 result["session_revision"] = saved.revision
             # 只展示已引用组，组内没有直接命中的限制条件也必须交付。
             cited = {ref.split("/")[0] for ref in refs}
@@ -212,6 +255,7 @@ async def ask(
             return dict(
                 result,
                 status="answered",
+                **report,
                 purpose="reference_only",
                 refs=list(refs),
                 previous_refs=list(prior.refs),
